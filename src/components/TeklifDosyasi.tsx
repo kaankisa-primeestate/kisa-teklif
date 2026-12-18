@@ -170,6 +170,14 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
               <td>Toplam brüt (× {fmt(g.katsayilar.brutEmsal)})</td>
               <td className="r">{fmt(s.toplamBrut)} m²</td>
             </tr>
+            {(p.cekmeOn || p.cekmeYan || p.cekmeArka) && (
+              <tr>
+                <td>Bahçe mesafeleri (ön / yan / arka)</td>
+                <td className="r">
+                  {[p.cekmeOn, p.cekmeYan, p.cekmeArka].map((x) => (x ? fmt(x, 1) : "—")).join(" / ")} m
+                </td>
+              </tr>
+            )}
             <tr>
               <td>Yençok · nizam</td>
               <td className="r">

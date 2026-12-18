@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { imarOku, sayiOku } from "./imarOku";
+import { birlestir, imarOku, sayiOku } from "./imarOku";
 
 // Gerçek OCR çıktısı (Kadıköy Belediyesi, 3210/54); kişisel bilgiler çıkarıldı.
 const kadikoy = readFileSync(join(__dirname, "__ornekler__", "kadikoy-3210-54.txt"), "utf8");
@@ -36,5 +36,46 @@ describe("imar durumu okuma", () => {
     expect(sayiOku("2,07")).toBe(2.07);
     expect(sayiOku("1.277,17")).toBe(1277.17);
     expect(sayiOku("996.08")).toBe(996.08);
+  });
+});
+
+// Kadıköy Belediyesi e-İmar (Netcad) çıktısı: ekran görüntüsü PDF, 144 dpi'de OCR edildi.
+const eimar = readFileSync(join(__dirname, "__ornekler__", "kadikoy-eimar-968-91.txt"), "utf8");
+
+describe("e-İmar tablo biçimi (Netcad)", () => {
+  it("harf araları kaymış OCR metninden bütün değerler", () => {
+    const r = imarOku(eimar);
+    expect(r.parsel).toMatchObject({
+      il: "İstanbul",
+      ilce: "Kadıköy",
+      mahalle: "Suadiye",
+      pafta: "123",
+      ada: "968",
+      parsel: "91",
+      tapuAlani: 610.08,
+      taks: 0.35,
+      kaks: 2.07,
+      yencok: 15,
+      nizam: "Ayrık",
+      cekmeOn: 5,
+      cekmeYan: 4,
+      cekmeArka: 4,
+    });
+    expect(r.notlar.some((n) => n.includes("Parsel alanı"))).toBe(false);
+  });
+
+  it("yençok'taki 5 S okunsa da 15 kat; tek başına S'den sayı üretmez", () => {
+    expect(imarOku("B inaY üksekliği Y ençok:1 SK at").parsel.yencok).toBe(15);
+    expect(imarOku("B inaY üksekliği Y ençok SK at").parsel.yencok).toBeUndefined();
+  });
+
+  it("farklı ölçeklerdeki okumaları oylayarak birleştirir", () => {
+    const a = imarOku("İlçe K ADIKÖY A da/Parsel 968191\nB inaY üksekliği Y ençok:1 5K at\nA rkaB ahçe m in.âm");
+    const b = imarOku("İlçe K ADIKÖY A dalParsel 968/91\nB inaY üksekliği Y ençok:i SK at\nA rkaB ahçe m in.4m");
+    const c = imarOku("İlçe K ADIKÖY A da/Parsel 968/91\nB inaY üksekliği Y ençok:1 5K at");
+    const r = birlestir([a, b, c]);
+    expect(r.parsel).toMatchObject({ ada: "968", parsel: "91", yencok: 15, cekmeArka: 4 });
+    const eksikArka = birlestir([imarOku("Y anB ahçe m in.4m\nA rkaB ahçe m in.âm"), imarOku("Y anB ahçe m in.4m")]);
+    expect(eksikArka.notlar.some((n) => n.startsWith("ön ve arka bahçe"))).toBe(true);
   });
 });

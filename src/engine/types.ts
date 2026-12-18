@@ -23,6 +23,10 @@ export interface Parsel {
   /** Zemin dahil azami kat adedi */
   yencok: number;
   nizam?: string;
+  /** Bahçe mesafeleri, m (imar durumunda yazıyorsa) */
+  cekmeOn?: number;
+  cekmeYan?: number;
+  cekmeArka?: number;
 }
 
 /** Adım 2 — Mevcut bağımsız bölüm */

@@ -130,6 +130,9 @@ export default function Uygulama() {
             <Sayi ad="TAKS" deger={g.parsel.taks} set={(v) => P("taks")(n(v))} zorunlu />
             <Sayi ad="KAKS" deger={g.parsel.kaks} set={(v) => P("kaks")(n(v))} zorunlu />
             <Sayi ad="Yençok" birim="kat" adim="1" deger={g.parsel.yencok} set={(v) => P("yencok")(n(v))} zorunlu />
+            <Sayi ad="Ön bahçe" birim="m" deger={g.parsel.cekmeOn} set={P("cekmeOn")} />
+            <Sayi ad="Yan bahçe" birim="m" deger={g.parsel.cekmeYan} set={P("cekmeYan")} />
+            <Sayi ad="Arka bahçe" birim="m" deger={g.parsel.cekmeArka} set={P("cekmeArka")} />
           </div>
           {var_(imar.tabanAlani) && var_(imar.emsalHakki) && (
             <p className="sonuc">
