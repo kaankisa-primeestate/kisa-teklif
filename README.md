@@ -16,6 +16,13 @@ npm test        # hesap motoru testleri
 PDF için ekrandaki "PDF olarak kaydet" düğmesi tarayıcının yazdırma
 penceresini açar; hedef olarak "PDF olarak kaydet" seçilir. Sayfa boyutu A4.
 
+## Parola
+
+Vercel'de **Settings → Environment Variables** altında `TEKLIF_PAROLA`
+tanımlanınca site kullanıcı adı ve parola ister (kullanıcı adı varsayılan
+`kisa`, değiştirmek için `TEKLIF_KULLANICI`). Değişken eklendikten sonra
+yeniden dağıtım (Redeploy) gerekir. Tanımlı değilse koruma kapalıdır.
+
 ## Yapı
 
 | Yol | İçerik |
@@ -26,6 +33,9 @@ penceresini açar; hedef olarak "PDF olarak kaydet" seçilir. Sayfa boyutu A4.
 | `src/engine/ornek.ts` | 3210/54 örnek girdisi |
 | `src/components/Uygulama.tsx` | Giriş formu |
 | `src/components/TeklifDosyasi.tsx` | 8 sayfalık teklif dosyası |
+| `src/components/ImarYukle.tsx` | İmar belgesini tarayıcıda okuyup forma öneren bileşen |
+| `src/engine/imarOku.ts` | İmar belgesi metninden değer çıkaran ayrıştırıcı |
+| `src/proxy.ts` | Parola koruması |
 
 ## Veri
 
