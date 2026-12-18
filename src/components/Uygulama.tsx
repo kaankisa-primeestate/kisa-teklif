@@ -2,14 +2,15 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { fmt, hesapla, mevcutUret } from "@/engine/hesap";
-import { ornek3210 } from "@/engine/ornek";
+import { bosGirdi, eksikler } from "@/engine/bos";
+import { imarHesabi } from "@/engine/hesap";
 import type { Dagitim, MevcutBolum, Serefiye, TeklifGirdisi } from "@/engine/types";
-
-const SEREFIYE: Serefiye = { acik: false, zemin: 0.9, katArtisi: 0.01, on: 1.05, arka: 0.95 };
 import ImarYukle from "./ImarYukle";
 import TeklifDosyasi from "./TeklifDosyasi";
 
-const ANAHTAR = "kisa-teklif:girdi:v1";
+const SEREFIYE: Serefiye = { acik: false, zemin: 0.9, katArtisi: 0.01, on: 1.05, arka: 0.95 };
+const ANAHTAR = "kisa-teklif:girdi:v2";
+const var_ = (x: number | undefined): x is number => x !== undefined && Number.isFinite(x);
 
 type Yol = (g: TeklifGirdisi) => TeklifGirdisi;
 
@@ -21,7 +22,7 @@ function Sayi({ ad, deger, set, adim = "any", zorunlu, birim }: { ad: string; de
         {zorunlu && <em> *</em>}
         {birim && <small> ({birim})</small>}
       </span>
-      <input type="number" step={adim} value={deger ?? ""} onChange={(e) => set(e.target.value === "" ? undefined : Number(e.target.value))} />
+      <input type="number" step={adim} value={var_(deger) ? deger : ""} onChange={(e) => set(e.target.value === "" ? undefined : Number(e.target.value))} />
     </label>
   );
 }
@@ -50,12 +51,15 @@ function Onay({ ad, deger, set }: { ad: string; deger: boolean; set: (v: boolean
 export default function Uygulama() {
   const [g, setG] = useState<TeklifGirdisi>(() => {
     try {
+      localStorage.removeItem("kisa-teklif:girdi:v1"); // ilk sürümün örnek verisi
       const k = localStorage.getItem(ANAHTAR);
-      if (k) return JSON.parse(k) as TeklifGirdisi;
+      // JSON'da NaN null olur; boş sayı alanlarını geri NaN yap
+      if (k) return JSON.parse(k, (_, v) => (v === null ? NaN : v)) as TeklifGirdisi;
     } catch {}
-    return ornek3210;
+    return bosGirdi();
   });
-  const [uret, setUret] = useState({ zeminDukkan: 3, dukkanBrut: 40, zeminDaire: 1, ustKat: 9, kattaDaire: 2, daireBrut: 100 });
+  const [uret, setUret] = useState({ zeminDukkan: NaN, dukkanBrut: NaN, zeminDaire: NaN, ustKat: NaN, kattaDaire: NaN, daireBrut: NaN });
+  const [sifirla, setSifirla] = useState(false);
 
   useEffect(() => {
     try {
@@ -63,7 +67,9 @@ export default function Uygulama() {
     } catch {}
   }, [g]);
 
-  const s = useMemo(() => hesapla(g), [g]);
+  const eksik = useMemo(() => eksikler(g), [g]);
+  const s = useMemo(() => (eksik.length ? null : hesapla(g)), [g, eksik]);
+  const imar = imarHesabi(g.parsel);
   const up = (f: Yol) => setG((x) => f(x));
   const P = <K extends keyof TeklifGirdisi["parsel"]>(k: K) => (v: TeklifGirdisi["parsel"][K]) => up((x) => ({ ...x, parsel: { ...x.parsel, [k]: v } }));
   const K = <K extends keyof TeklifGirdisi["kurgu"]>(k: K) => (v: TeklifGirdisi["kurgu"][K]) => up((x) => ({ ...x, kurgu: { ...x.kurgu, [k]: v } }));
@@ -71,10 +77,13 @@ export default function Uygulama() {
   const T = <K extends keyof TeklifGirdisi["ticari"]>(k: K) => (v: TeklifGirdisi["ticari"][K]) => up((x) => ({ ...x, ticari: { ...x.ticari, [k]: v } }));
   const F = <K extends keyof TeklifGirdisi["firma"]>(k: K) => (v: TeklifGirdisi["firma"][K]) => up((x) => ({ ...x, firma: { ...x.firma, [k]: v } }));
   const C = <K extends keyof TeklifGirdisi["katsayilar"]>(k: K) => (v: TeklifGirdisi["katsayilar"][K]) => up((x) => ({ ...x, katsayilar: { ...x.katsayilar, [k]: v } }));
-  const n = (v: number | undefined, d = 0) => v ?? d;
+  const n = (v: number | undefined, d = NaN) => v ?? d;
+  const sayi = (x: number) => (var_(x) ? x : 0);
+  const uretToplam = sayi(uret.zeminDukkan) + sayi(uret.zeminDaire) + sayi(uret.ustKat) * sayi(uret.kattaDaire);
+  const uretHazir = uretToplam > 0 && (!sayi(uret.zeminDukkan) || sayi(uret.dukkanBrut) > 0) && sayi(uret.daireBrut) > 0 && (!sayi(uret.ustKat) || sayi(uret.kattaDaire) > 0);
   const bolum = (i: number, d: Partial<MevcutBolum>) => up((x) => ({ ...x, mevcut: x.mevcut.map((b, j) => (j === i ? { ...b, ...d } : b)) }));
   const ser = g.paylasim.serefiye;
-  const hatalar = s.uyarilar.filter((u) => u.seviye === "hata");
+  const hatalar = s ? s.uyarilar.filter((u) => u.seviye === "hata") : [];
 
   return (
     <div className="duzen">
@@ -83,12 +92,23 @@ export default function Uygulama() {
           <h1>Ön teklif</h1>
           <p className="soluk">Bilgiler yalnızca bu tarayıcıda saklanır.</p>
           <div className="dugmeler">
-            <button onClick={() => window.print()} disabled={hatalar.length > 0}>
+            <button onClick={() => window.print()} disabled={!s || hatalar.length > 0}>
               PDF olarak kaydet
             </button>
-            <button className="ikincil" onClick={() => setG(ornek3210)}>
-              Örneği yükle
-            </button>
+            {sifirla ? (
+              <>
+                <button className="tehlike" onClick={() => { setG(bosGirdi()); setSifirla(false); }}>
+                  Evet, her şeyi sil
+                </button>
+                <button className="ikincil" onClick={() => setSifirla(false)}>
+                  Vazgeç
+                </button>
+              </>
+            ) : (
+              <button className="ikincil" onClick={() => setSifirla(true)}>
+                Yeni teklif
+              </button>
+            )}
           </div>
         </header>
 
@@ -106,14 +126,16 @@ export default function Uygulama() {
             <Metin ad="Nizam" deger={g.parsel.nizam} set={P("nizam")} />
             <Sayi ad="Tapu alanı" birim="m²" deger={g.parsel.tapuAlani} set={(v) => P("tapuAlani")(n(v))} zorunlu />
             <Sayi ad="Hisse oranı" birim="0–1" deger={g.parsel.hisse} set={(v) => P("hisse")(n(v, 1))} />
-            <Sayi ad="Yola terk" birim="m²" deger={g.parsel.terk} set={(v) => P("terk")(n(v))} />
+            <Sayi ad="Yola terk" birim="m²" deger={g.parsel.terk} set={(v) => P("terk")(n(v, 0))} />
             <Sayi ad="TAKS" deger={g.parsel.taks} set={(v) => P("taks")(n(v))} zorunlu />
             <Sayi ad="KAKS" deger={g.parsel.kaks} set={(v) => P("kaks")(n(v))} zorunlu />
             <Sayi ad="Yençok" birim="kat" adim="1" deger={g.parsel.yencok} set={(v) => P("yencok")(n(v))} zorunlu />
           </div>
-          <p className="sonuc">
-            Taban alanı {fmt(s.tabanAlani)} m² · emsal hakkı {fmt(s.emsalHakki)} m²
-          </p>
+          {var_(imar.tabanAlani) && var_(imar.emsalHakki) && (
+            <p className="sonuc">
+              Taban alanı {fmt(imar.tabanAlani)} m² · emsal hakkı {fmt(imar.emsalHakki)} m²
+            </p>
+          )}
         </fieldset>
 
         <fieldset>
@@ -124,12 +146,22 @@ export default function Uygulama() {
             <Sayi ad="Dükkân brüt" birim="m²" deger={uret.dukkanBrut} set={(v) => setUret({ ...uret, dukkanBrut: n(v) })} />
             <Sayi ad="Zemin daire" adim="1" deger={uret.zeminDaire} set={(v) => setUret({ ...uret, zeminDaire: n(v) })} />
             <Sayi ad="Üst kat sayısı" adim="1" deger={uret.ustKat} set={(v) => setUret({ ...uret, ustKat: n(v) })} />
-            <Sayi ad="Katta daire" adim="1" deger={uret.kattaDaire} set={(v) => setUret({ ...uret, kattaDaire: n(v, 1) })} />
+            <Sayi ad="Katta daire" adim="1" deger={uret.kattaDaire} set={(v) => setUret({ ...uret, kattaDaire: n(v) })} />
             <Sayi ad="Daire brüt" birim="m²" deger={uret.daireBrut} set={(v) => setUret({ ...uret, daireBrut: n(v) })} />
           </div>
-          <button className="ikincil" onClick={() => up((x) => ({ ...x, mevcut: mevcutUret(uret) }))}>
-            Listeyi oluştur ({uret.zeminDukkan + uret.zeminDaire + uret.ustKat * uret.kattaDaire} bölüm)
+          <button
+            className="ikincil"
+            disabled={!uretHazir}
+            onClick={() =>
+              up((x) => ({
+                ...x,
+                mevcut: mevcutUret({ zeminDukkan: sayi(uret.zeminDukkan), dukkanBrut: sayi(uret.dukkanBrut), zeminDaire: sayi(uret.zeminDaire), ustKat: sayi(uret.ustKat), kattaDaire: sayi(uret.kattaDaire) || 1, daireBrut: sayi(uret.daireBrut) }),
+              }))
+            }
+          >
+            {uretHazir ? `Listeyi oluştur (${uretToplam} bölüm)` : "Listeyi oluştur"}
           </button>
+          {g.mevcut.length === 0 && <p className="soluk">Henüz bölüm yok. Yukarıdaki alanları doldurup listeyi oluşturun.</p>}
           <div className="kaydir">
             <table className="liste">
               <thead>
@@ -181,7 +213,7 @@ export default function Uygulama() {
         <fieldset>
           <legend>3 · Yeni bina</legend>
           <div className="iki">
-            <Sayi ad="Katta daire" adim="1" deger={g.kurgu.kattaDaire} set={(v) => K("kattaDaire")(Math.max(1, n(v, 1)))} zorunlu />
+            <Sayi ad="Katta daire" adim="1" deger={g.kurgu.kattaDaire} set={(v) => K("kattaDaire")(v === undefined ? NaN : Math.max(1, Math.round(v)))} zorunlu />
             <Sayi ad="Malik dükkânı emsal" birim="m²" deger={g.kurgu.malikDukkanEmsal} set={(v) => K("malikDukkanEmsal")(n(v))} />
             <Sayi ad="Çatı katı emsal" birim="m²/daire" deger={g.kurgu.catiAlani} set={(v) => K("catiAlani")(n(v))} />
             <Sayi ad="Brüt / emsal" deger={g.katsayilar.brutEmsal} set={(v) => C("brutEmsal")(n(v, 1.3))} />
@@ -216,9 +248,12 @@ export default function Uygulama() {
               <Sayi ad="Birim değer" birim="TL/net m², boşsa satış fiyatı" adim="1000" deger={ser.birimDeger} set={(v) => Y("serefiye")({ ...ser, birimDeger: v })} />
             </div>
           )}
-          <p className="sonuc">
-            Malik dairesi {s.esitDaireler ? "" : "ort. "}{fmt(s.malikDaire.net)} m² net · satış sonrası malik payı %{fmt(s.sonMalikOrani * 100)}
-          </p>
+          {s && (
+            <p className="sonuc">
+              Malik dairesi {s.esitDaireler ? "" : "ort. "}
+              {fmt(s.malikDaire.net)} m² net · satış sonrası malik payı %{fmt(s.sonMalikOrani * 100)}
+            </p>
+          )}
         </fieldset>
 
         <fieldset>
@@ -246,7 +281,19 @@ export default function Uygulama() {
       </aside>
 
       <main className="onizleme">
-        {s.uyarilar.length > 0 && (
+        {!s && (
+          <section className="bos ekran">
+            <h2>Teklif dosyası henüz hazır değil</h2>
+            <p>Soldaki formu doldurdukça eksikler azalır; hepsi tamamlanınca 8 sayfalık teklif dosyası burada oluşur.</p>
+            <h3>Eksik bilgiler ({eksik.length})</h3>
+            <ul>
+              {eksik.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {s && s.uyarilar.length > 0 && (
           <ul className="uyarilar ekran">
             {s.uyarilar.map((u, i) => (
               <li key={i} className={u.seviye}>
@@ -255,7 +302,7 @@ export default function Uygulama() {
             ))}
           </ul>
         )}
-        <TeklifDosyasi g={g} s={s} />
+        {s && <TeklifDosyasi g={g} s={s} />}
       </main>
     </div>
   );

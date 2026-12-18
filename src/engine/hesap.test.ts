@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hesapla, imarHesabi } from "./hesap";
-import { ornek3210 } from "./ornek";
+import { ornek3210 } from "./__ornekler__/ornek3210";
 import type { TeklifGirdisi } from "./types";
 
 const yakin = (x: number, beklenen: number, hassasiyet = 0.01) => expect(Math.abs(x - beklenen)).toBeLessThan(hassasiyet);
@@ -115,5 +115,16 @@ describe("malikler arası dağıtım", () => {
     yakin(on.yeni.alan.net, 100);
     yakin(on.serefiyeFarki!, 1_000_000, 1);
     yakin(arka.serefiyeFarki!, -1_000_000, 1);
+  });
+});
+
+describe("boş başlangıç", () => {
+  it("yeni teklif boş açılır, örnek girdide eksik yoktur", async () => {
+    const { bosGirdi, eksikler } = await import("./bos");
+    const bos = bosGirdi();
+    expect(bos.mevcut).toHaveLength(0);
+    expect(Number.isNaN(bos.parsel.tapuAlani)).toBe(true);
+    expect(eksikler(bos)).toContain("Tapu alanı");
+    expect(eksikler(ornek3210)).toEqual([]);
   });
 });

@@ -30,7 +30,8 @@ yeniden dağıtım (Redeploy) gerekir. Tanımlı değilse koruma kapalıdır.
 | `src/engine/types.ts` | Girdi ve sonuç tipleri (şablonun 1–6. adımları) |
 | `src/engine/hesap.ts` | Hesap motoru: imar, paylaşım, m² satışı, kat kurgusu, eşleştirme, kontroller |
 | `src/engine/hesap.test.ts` | Sınama vakaları: Bostancı 3210/54, 4→2 daire geçişi, 672/39 hisseli parsel |
-| `src/engine/ornek.ts` | 3210/54 örnek girdisi |
+| `src/engine/bos.ts` | Boş başlangıç ve zorunlu alan denetimi |
+| `src/engine/__ornekler__/` | Yalnızca testlerde kullanılan örnekler (3210/54, Kadıköy imar yazısı) |
 | `src/components/Uygulama.tsx` | Giriş formu |
 | `src/components/TeklifDosyasi.tsx` | 8 sayfalık teklif dosyası |
 | `src/components/ImarYukle.tsx` | İmar belgesini tarayıcıda okuyup forma öneren bileşen |

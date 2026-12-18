@@ -51,11 +51,11 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
   const enUst = s.malikKatSayisi + s.muteahhitKatSayisi;
   const sart: [string, string][] = [
     ["İnşaat süresi", `Ruhsat tarihinden itibaren ${g.ticari.sureAy} ay`],
-    ["Kira yardımı", `Bölüm başına aylık ${tl(g.ticari.kiraAylik)}, teslime kadar`],
-    ["Taşınma yardımı", `Bölüm başına gidiş-dönüş ${tl(g.ticari.tasinma)}`],
+    ["Kira yardımı", g.ticari.kiraAylik > 0 ? `Bölüm başına aylık ${tl(g.ticari.kiraAylik)}, teslime kadar` : "Ödenmez"],
+    ["Taşınma yardımı", g.ticari.tasinma > 0 ? `Bölüm başına gidiş-dönüş ${tl(g.ticari.tasinma)}` : "Ödenmez"],
     ["Teminat mektubu", `Belediye teminatı hariç ${tl(g.ticari.teminatMektubu)}`],
-    ["İnşaat teminat ipoteği", `Müteahhit bölümleri üzerine ${tl(g.ticari.ipotek)}`],
-    ["Gecikme cezası", g.ticari.gecikme],
+    ...(g.ticari.ipotek > 0 ? [["İnşaat teminat ipoteği", `Müteahhit bölümleri üzerine ${tl(g.ticari.ipotek)}`] as [string, string]] : []),
+    ...(g.ticari.gecikme?.trim() ? [["Gecikme cezası", g.ticari.gecikme] as [string, string]] : []),
   ];
 
   return (

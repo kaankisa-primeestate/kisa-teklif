@@ -1,5 +1,5 @@
-import { mevcutUret } from "./hesap";
-import type { TeklifGirdisi } from "./types";
+import { mevcutUret } from "../hesap";
+import type { TeklifGirdisi } from "../types";
 
 /**
  * Bostancı 3210 Ada 54 Parsel. İmar değerleri belediye yazısından (25.03.2022),
