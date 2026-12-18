@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { fmt, hesapla, mevcutUret } from "@/engine/hesap";
 import { bosGirdi, eksikler } from "@/engine/bos";
 import { imarHesabi } from "@/engine/hesap";
-import type { Dagitim, MevcutBolum, Serefiye, TeklifGirdisi } from "@/engine/types";
+import type { ImarOkuma } from "@/engine/imarOku";
+import type { Dagitim, KontrolIsareti, MevcutBolum, Parsel, Serefiye, TeklifGirdisi } from "@/engine/types";
 import ImarYukle from "./ImarYukle";
 import TeklifDosyasi from "./TeklifDosyasi";
 
@@ -14,27 +15,46 @@ const var_ = (x: number | undefined): x is number => x !== undefined && Number.i
 
 type Yol = (g: TeklifGirdisi) => TeklifGirdisi;
 
-function Sayi({ ad, deger, set, adim = "any", zorunlu, birim }: { ad: string; deger: number | undefined; set: (v: number | undefined) => void; adim?: string; zorunlu?: boolean; birim?: string }) {
+type Kontrol = KontrolIsareti & { onayla: () => void };
+
+/** Belgeden okunamayan ya da emin olunamayan alanın altındaki uyarı satırı */
+function KontrolSatiri({ k }: { k?: Kontrol }) {
+  if (!k) return null;
+  return k.durum === "belirsiz" ? (
+    <span className="ks belirsiz">
+      ? Kontrol edin{k.adaylar && k.adaylar.length > 1 ? `: okumalar ${k.adaylar.join(" / ")}` : ": tek okumada bulundu"}
+      <button type="button" onClick={(e) => { e.preventDefault(); k.onayla(); }}>
+        Doğru
+      </button>
+    </span>
+  ) : (
+    <span className="ks okunamadi">✕ Belgeden okunamadı, elle girin</span>
+  );
+}
+
+function Sayi({ ad, deger, set, adim = "any", zorunlu, birim, kontrol }: { ad: string; deger: number | undefined; set: (v: number | undefined) => void; adim?: string; zorunlu?: boolean; birim?: string; kontrol?: Kontrol }) {
   return (
-    <label className="alan">
+    <label className={`alan${kontrol ? ` k-${kontrol.durum}` : ""}`}>
       <span>
         {ad}
         {zorunlu && <em> *</em>}
         {birim && <small> ({birim})</small>}
       </span>
       <input type="number" step={adim} value={var_(deger) ? deger : ""} onChange={(e) => set(e.target.value === "" ? undefined : Number(e.target.value))} />
+      <KontrolSatiri k={kontrol} />
     </label>
   );
 }
 
-function Metin({ ad, deger, set, zorunlu }: { ad: string; deger: string | undefined; set: (v: string) => void; zorunlu?: boolean }) {
+function Metin({ ad, deger, set, zorunlu, kontrol }: { ad: string; deger: string | undefined; set: (v: string) => void; zorunlu?: boolean; kontrol?: Kontrol }) {
   return (
-    <label className="alan">
+    <label className={`alan${kontrol ? ` k-${kontrol.durum}` : ""}`}>
       <span>
         {ad}
         {zorunlu && <em> *</em>}
       </span>
       <input type="text" value={deger ?? ""} onChange={(e) => set(e.target.value)} />
+      <KontrolSatiri k={kontrol} />
     </label>
   );
 }
@@ -71,7 +91,35 @@ export default function Uygulama() {
   const s = useMemo(() => (eksik.length ? null : hesapla(g)), [g, eksik]);
   const imar = imarHesabi(g.parsel);
   const up = (f: Yol) => setG((x) => f(x));
-  const P = <K extends keyof TeklifGirdisi["parsel"]>(k: K) => (v: TeklifGirdisi["parsel"][K]) => up((x) => ({ ...x, parsel: { ...x.parsel, [k]: v } }));
+  const isaretsiz = (kontrol: TeklifGirdisi["kontrol"], k: keyof Parsel) => {
+    const yeni = { ...(kontrol ?? {}) };
+    delete yeni[k];
+    return yeni;
+  };
+  // Kullanıcı bir imar alanını değiştirince o alanın kontrol işareti kalkar
+  const P = <K extends keyof TeklifGirdisi["parsel"]>(k: K) => (v: TeklifGirdisi["parsel"][K]) =>
+    up((x) => ({ ...x, parsel: { ...x.parsel, [k]: v }, kontrol: isaretsiz(x.kontrol, k) }));
+  const kt = (k: keyof Parsel): Kontrol | undefined => {
+    const v = g.kontrol?.[k];
+    return v ? { ...v, onayla: () => up((x) => ({ ...x, kontrol: isaretsiz(x.kontrol, k) })) } : undefined;
+  };
+  /** İmar belgesinden okunanları forma yazar; emin olunamayan ve okunamayan alanları işaretler. */
+  const imarAktar = (o: ImarOkuma) =>
+    up((x) => {
+      const kontrol = { ...(x.kontrol ?? {}) };
+      for (const b of o.bulunan) {
+        const k = b.alan as keyof Parsel;
+        if (!(k in o.parsel)) continue;
+        if (b.guven === "belirsiz") kontrol[k] = { durum: "belirsiz", adaylar: b.adaylar };
+        else delete kontrol[k];
+      }
+      for (const k of o.okunamayan) {
+        const v = x.parsel[k];
+        const bos = v === undefined || v === "" || (typeof v === "number" && !Number.isFinite(v));
+        if (bos) kontrol[k] = { durum: "okunamadi" };
+      }
+      return { ...x, parsel: { ...x.parsel, ...o.parsel }, kontrol };
+    });
   const K = <K extends keyof TeklifGirdisi["kurgu"]>(k: K) => (v: TeklifGirdisi["kurgu"][K]) => up((x) => ({ ...x, kurgu: { ...x.kurgu, [k]: v } }));
   const Y = <K extends keyof TeklifGirdisi["paylasim"]>(k: K) => (v: TeklifGirdisi["paylasim"][K]) => up((x) => ({ ...x, paylasim: { ...x.paylasim, [k]: v } }));
   const T = <K extends keyof TeklifGirdisi["ticari"]>(k: K) => (v: TeklifGirdisi["ticari"][K]) => up((x) => ({ ...x, ticari: { ...x.ticari, [k]: v } }));
@@ -114,25 +162,25 @@ export default function Uygulama() {
 
         <fieldset>
           <legend>1 · Parsel ve imar</legend>
-          <ImarYukle parsel={g.parsel} uygula={(d) => up((x) => ({ ...x, parsel: { ...x.parsel, ...d } }))} />
+          <ImarYukle parsel={g.parsel} uygula={imarAktar} />
           <div className="iki">
-            <Metin ad="İl" deger={g.parsel.il} set={P("il")} zorunlu />
-            <Metin ad="İlçe" deger={g.parsel.ilce} set={P("ilce")} zorunlu />
-            <Metin ad="Mahalle" deger={g.parsel.mahalle} set={P("mahalle")} zorunlu />
-            <Metin ad="Sokak" deger={g.parsel.sokak} set={P("sokak")} />
-            <Metin ad="Ada" deger={g.parsel.ada} set={P("ada")} zorunlu />
-            <Metin ad="Parsel" deger={g.parsel.parsel} set={P("parsel")} zorunlu />
-            <Metin ad="Pafta" deger={g.parsel.pafta} set={P("pafta")} />
-            <Metin ad="Nizam" deger={g.parsel.nizam} set={P("nizam")} />
-            <Sayi ad="Tapu alanı" birim="m²" deger={g.parsel.tapuAlani} set={(v) => P("tapuAlani")(n(v))} zorunlu />
-            <Sayi ad="Hisse oranı" birim="0–1" deger={g.parsel.hisse} set={(v) => P("hisse")(n(v, 1))} />
-            <Sayi ad="Yola terk" birim="m²" deger={g.parsel.terk} set={(v) => P("terk")(n(v, 0))} />
-            <Sayi ad="TAKS" deger={g.parsel.taks} set={(v) => P("taks")(n(v))} zorunlu />
-            <Sayi ad="KAKS" deger={g.parsel.kaks} set={(v) => P("kaks")(n(v))} zorunlu />
-            <Sayi ad="Yençok" birim="kat" adim="1" deger={g.parsel.yencok} set={(v) => P("yencok")(n(v))} zorunlu />
-            <Sayi ad="Ön bahçe" birim="m" deger={g.parsel.cekmeOn} set={P("cekmeOn")} />
-            <Sayi ad="Yan bahçe" birim="m" deger={g.parsel.cekmeYan} set={P("cekmeYan")} />
-            <Sayi ad="Arka bahçe" birim="m" deger={g.parsel.cekmeArka} set={P("cekmeArka")} />
+            <Metin ad="İl" deger={g.parsel.il} kontrol={kt("il")} set={P("il")} zorunlu />
+            <Metin ad="İlçe" deger={g.parsel.ilce} kontrol={kt("ilce")} set={P("ilce")} zorunlu />
+            <Metin ad="Mahalle" deger={g.parsel.mahalle} kontrol={kt("mahalle")} set={P("mahalle")} zorunlu />
+            <Metin ad="Sokak" deger={g.parsel.sokak} kontrol={kt("sokak")} set={P("sokak")} />
+            <Metin ad="Ada" deger={g.parsel.ada} kontrol={kt("ada")} set={P("ada")} zorunlu />
+            <Metin ad="Parsel" deger={g.parsel.parsel} kontrol={kt("parsel")} set={P("parsel")} zorunlu />
+            <Metin ad="Pafta" deger={g.parsel.pafta} kontrol={kt("pafta")} set={P("pafta")} />
+            <Metin ad="Nizam" deger={g.parsel.nizam} kontrol={kt("nizam")} set={P("nizam")} />
+            <Sayi ad="Tapu alanı" birim="m²" deger={g.parsel.tapuAlani} kontrol={kt("tapuAlani")} set={(v) => P("tapuAlani")(n(v))} zorunlu />
+            <Sayi ad="Hisse oranı" birim="0–1" deger={g.parsel.hisse} kontrol={kt("hisse")} set={(v) => P("hisse")(n(v, 1))} />
+            <Sayi ad="Yola terk" birim="m²" deger={g.parsel.terk} kontrol={kt("terk")} set={(v) => P("terk")(n(v, 0))} />
+            <Sayi ad="TAKS" deger={g.parsel.taks} kontrol={kt("taks")} set={(v) => P("taks")(n(v))} zorunlu />
+            <Sayi ad="KAKS" deger={g.parsel.kaks} kontrol={kt("kaks")} set={(v) => P("kaks")(n(v))} zorunlu />
+            <Sayi ad="Yençok" birim="kat" adim="1" deger={g.parsel.yencok} kontrol={kt("yencok")} set={(v) => P("yencok")(n(v))} zorunlu />
+            <Sayi ad="Ön bahçe" birim="m" deger={g.parsel.cekmeOn} kontrol={kt("cekmeOn")} set={P("cekmeOn")} />
+            <Sayi ad="Yan bahçe" birim="m" deger={g.parsel.cekmeYan} kontrol={kt("cekmeYan")} set={P("cekmeYan")} />
+            <Sayi ad="Arka bahçe" birim="m" deger={g.parsel.cekmeArka} kontrol={kt("cekmeArka")} set={P("cekmeArka")} />
           </div>
           {var_(imar.tabanAlani) && var_(imar.emsalHakki) && (
             <p className="sonuc">

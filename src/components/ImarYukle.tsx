@@ -113,7 +113,9 @@ async function oku(dosya: File, ilerle: (s: string) => void): Promise<Okuma[]> {
   return out;
 }
 
-export default function ImarYukle({ parsel, uygula }: { parsel: Parsel; uygula: (p: Partial<Parsel>) => void }) {
+const goster = (alan: string, v: unknown) => (typeof v === "number" ? fmt(v, alan === "yencok" ? 0 : 2) : String(v));
+
+export default function ImarYukle({ parsel, uygula }: { parsel: Parsel; uygula: (o: ImarOkuma) => void }) {
   const [durum, setDurum] = useState<string>("");
   const [sonuc, setSonuc] = useState<ImarOkuma | null>(null);
   const [metin, setMetin] = useState("");
@@ -122,6 +124,7 @@ export default function ImarYukle({ parsel, uygula }: { parsel: Parsel; uygula: 
   const sec = async (dosya: File | undefined) => {
     if (!dosya) return;
     setSonuc(null);
+    setAktarildi(false);
     setHata("");
     setDurum("Belge açılıyor");
     try {
@@ -135,8 +138,8 @@ export default function ImarYukle({ parsel, uygula }: { parsel: Parsel; uygula: 
     }
   };
 
-  const yeni = sonuc ? (Object.entries(sonuc.parsel) as [keyof Parsel, unknown][]) : [];
-  const farkli = yeni.filter(([k, v]) => parsel[k] !== v);
+  const [aktarildi, setAktarildi] = useState(false);
+  const belirsiz = sonuc ? sonuc.bulunan.filter((b) => b.guven === "belirsiz" && b.alan in sonuc.parsel).length : 0;
 
   return (
     <div className="imar">
@@ -157,6 +160,7 @@ export default function ImarYukle({ parsel, uygula }: { parsel: Parsel; uygula: 
                 <tr>
                   <th>Alan</th>
                   <th>Okunan</th>
+                  <th>Durum</th>
                   <th>Formda</th>
                 </tr>
               </thead>
@@ -167,12 +171,31 @@ export default function ImarYukle({ parsel, uygula }: { parsel: Parsel; uygula: 
                     <tr key={i} title={b.kaynak}>
                       <td>{AD[b.alan] ?? b.alan}</td>
                       <td>
-                        <b>{typeof b.deger === "number" ? fmt(b.deger, b.alan === "yencok" ? 0 : 2) : b.deger}</b>
+                        <b>{goster(b.alan, b.deger)}</b>
                       </td>
-                      <td className="soluk">{simdi === undefined ? "—" : String(simdi)}</td>
+                      <td>
+                        {b.guven === "belirsiz" ? (
+                          <span className="durumcip belirsiz" title={b.adaylar && b.adaylar.length > 1 ? `Okumalar: ${b.adaylar.map((a) => goster(b.alan, a)).join(" / ")}` : "Yalnızca bir okumada bulundu"}>
+                            ? Kontrol edin
+                          </span>
+                        ) : (
+                          <span className="durumcip kesin">✓ Okundu</span>
+                        )}
+                      </td>
+                      <td className="soluk">{simdi === undefined || (typeof simdi === "number" && !Number.isFinite(simdi)) || simdi === "" ? "—" : String(simdi)}</td>
                     </tr>
                   );
                 })}
+                {sonuc.okunamayan.map((k) => (
+                  <tr key={k}>
+                    <td>{AD[k] ?? k}</td>
+                    <td>—</td>
+                    <td>
+                      <span className="durumcip okunamadi">✕ Okunamadı</span>
+                    </td>
+                    <td className="soluk">{parsel[k] === undefined || (typeof parsel[k] === "number" && !Number.isFinite(parsel[k] as number)) || parsel[k] === "" ? "—" : String(parsel[k])}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           )}
@@ -184,10 +207,22 @@ export default function ImarYukle({ parsel, uygula }: { parsel: Parsel; uygula: 
             </ul>
           )}
           <div className="dugmeler">
-            <button onClick={() => uygula(sonuc.parsel)} disabled={farkli.length === 0}>
-              {farkli.length ? `${farkli.length} değeri forma aktar` : "Form zaten güncel"}
+            <button
+              onClick={() => {
+                uygula(sonuc);
+                setAktarildi(true);
+              }}
+              disabled={sonuc.bulunan.length === 0 || aktarildi}
+            >
+              {aktarildi ? "Forma aktarıldı" : "Değerleri forma aktar"}
             </button>
           </div>
+          {(belirsiz > 0 || sonuc.okunamayan.length > 0) && (
+            <p className="soluk">
+              Turuncu ve kırmızı işaretli alanlar formda da işaretli kalır. Belgeden bakıp düzeltin ya da &ldquo;Doğru&rdquo; ile onaylayın; işaretler kalkmadan
+              teklif dosyası oluşmaz.
+            </p>
+          )}
           <details>
             <summary>Okunan metin</summary>
             <pre>{metin}</pre>

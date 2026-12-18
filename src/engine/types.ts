@@ -119,8 +119,17 @@ export interface Firma {
   adres: string;
 }
 
+/** İmar belgesinden okunup kullanıcının kontrol etmesi gereken alan */
+export interface KontrolIsareti {
+  durum: "belirsiz" | "okunamadi";
+  /** Belirsizse okumalarda çıkan değerler */
+  adaylar?: (string | number)[];
+}
+
 export interface TeklifGirdisi {
   projeAdi: string;
+  /** Kontrol bekleyen imar alanları; kullanıcı değeri düzeltince ya da onaylayınca kalkar */
+  kontrol?: Partial<Record<keyof Parsel, KontrolIsareti>>;
   tarih: string;
   parsel: Parsel;
   mevcut: MevcutBolum[];

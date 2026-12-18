@@ -5,12 +5,26 @@ export interface Bulunan {
   alan: keyof Parsel | "plan" | "kullanim" | "hmax";
   deger: string | number;
   kaynak: string;
+  /** kesin: bütün okumalar aynı; belirsiz: okumalar çelişti ya da yalnız bir okumada bulundu */
+  guven?: "kesin" | "belirsiz";
+  /** Belirsizse okumalarda çıkan bütün değerler */
+  adaylar?: (string | number)[];
 }
 
 export interface ImarOkuma {
   parsel: Partial<Parsel>;
   bulunan: Bulunan[];
   notlar: string[];
+  /** Belgede olması beklenen ama okunamayan alanlar */
+  okunamayan: (keyof Parsel)[];
+}
+
+/** İmar belgesinde olması beklenen alanlar. Bahçe mesafeleri, biri bile okunduysa beklenir. */
+const BEKLENEN: (keyof Parsel)[] = ["il", "ilce", "mahalle", "pafta", "ada", "parsel", "tapuAlani", "taks", "kaks", "yencok", "nizam"];
+const CEKMELER: (keyof Parsel)[] = ["cekmeOn", "cekmeYan", "cekmeArka"];
+export function okunamayanlar(parsel: Partial<Parsel>): (keyof Parsel)[] {
+  const beklenen = CEKMELER.some((k) => parsel[k] !== undefined) ? [...BEKLENEN, ...CEKMELER] : BEKLENEN;
+  return beklenen.filter((k) => parsel[k] === undefined);
 }
 
 const PARSEL_ALANLARI: string[] = ["il", "ilce", "mahalle", "pafta", "ada", "parsel", "taks", "kaks", "yencok", "nizam", "tapuAlani", "cekmeOn", "cekmeYan", "cekmeArka"];
@@ -128,7 +142,7 @@ export function imarOku(hamMetin: string): ImarOkuma {
   if (/riskli\s+yapı/i.test(m)) notlar.push("Belgede riskli yapı ifadesi geçiyor.");
   if (parsel.tapuAlani === undefined) notlar.push("Parsel alanı belgede bulunamadı; tapudan girilmeli.");
 
-  return { parsel, bulunan, notlar };
+  return { parsel, bulunan, notlar, okunamayan: okunamayanlar(parsel) };
 }
 
 const ISTANBUL_ILCELERI = [
@@ -224,7 +238,11 @@ function baslik(s: string): string {
  * alanlar not olarak bildirilir.
  */
 export function birlestir(okumalar: ImarOkuma[]): ImarOkuma {
-  if (okumalar.length === 1) return okumalar[0];
+  if (okumalar.length === 1) {
+    // Tek okuma = PDF'in kendi metin katmanı; OCR belirsizliği yok
+    const o = okumalar[0];
+    return { ...o, bulunan: o.bulunan.map((b) => ({ ...b, guven: "kesin" as const })) };
+  }
   const parsel: Partial<Parsel> = {};
   const bulunan: Bulunan[] = [];
   const notlar = new Set<string>();
@@ -242,19 +260,11 @@ export function birlestir(okumalar: ImarOkuma[]): ImarOkuma {
     }
     const adaylar = [...sayim.values()];
     const en = adaylar.reduce((a, b) => (b.n > a.n ? b : a));
-    bulunan.push(en.b);
+    const kesin = adaylar.length === 1 && en.n >= 2;
+    bulunan.push({ ...en.b, guven: kesin ? "kesin" : "belirsiz", adaylar: kesin ? undefined : adaylar.map((a) => a.b.deger) });
     if (PARSEL_ALANLARI.includes(alan)) (parsel as Record<string, unknown>)[alan] = en.b.deger;
-    if (adaylar.length > 1) {
-      notlar.add(`${alan} farklı okumalarda farklı çıktı (${adaylar.map((a) => a.b.deger).join(" / ")}); seçilen ${en.b.deger}, belgeden kontrol edin.`);
-    }
   }
   // Notlar: herhangi bir okumada çıkan uyarılar; ama bir alan sonunda bulunduysa "bulunamadı" notu düşer
   for (const o of okumalar) for (const n of o.notlar) if (!(n.startsWith("Parsel alanı belgede bulunamadı") && parsel.tapuAlani !== undefined)) notlar.add(n);
-  const cekmeler = { cekmeOn: "ön", cekmeYan: "yan", cekmeArka: "arka" } as const;
-  const okunan = (Object.keys(cekmeler) as (keyof typeof cekmeler)[]).filter((k) => parsel[k] !== undefined);
-  if (okunan.length > 0 && okunan.length < 3) {
-    const eksik = (Object.keys(cekmeler) as (keyof typeof cekmeler)[]).filter((k) => parsel[k] === undefined).map((k) => cekmeler[k]);
-    notlar.add(`${eksik.join(" ve ")} bahçe mesafesi okunamadı (rakamın üstünde filigran olabilir); belgeden bakıp elle girin.`);
-  }
-  return { parsel, bulunan, notlar: [...notlar] };
+  return { parsel, bulunan, notlar: [...notlar], okunamayan: okunamayanlar(parsel) };
 }

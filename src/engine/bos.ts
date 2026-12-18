@@ -1,4 +1,10 @@
-import type { TeklifGirdisi } from "./types";
+import type { Parsel, TeklifGirdisi } from "./types";
+
+export const PARSEL_ADLARI: Record<keyof Parsel, string> = {
+  il: "İl", ilce: "İlçe", mahalle: "Mahalle", sokak: "Sokak", pafta: "Pafta", ada: "Ada", parsel: "Parsel",
+  tapuAlani: "Tapu alanı", hisse: "Hisse oranı", terk: "Yola terk", taks: "TAKS", kaks: "KAKS", yencok: "Yençok",
+  nizam: "Nizam", cekmeOn: "Ön bahçe", cekmeYan: "Yan bahçe", cekmeArka: "Arka bahçe",
+};
 
 /** Bugünün tarihi, yerel saatle (YYYY-AA-GG). */
 export function bugun(): string {
@@ -15,6 +21,7 @@ export function bugun(): string {
 export function bosGirdi(): TeklifGirdisi {
   return {
     projeAdi: "",
+    kontrol: {},
     tarih: bugun(),
     parsel: { il: "", ilce: "", mahalle: "", sokak: "", pafta: "", ada: "", parsel: "", tapuAlani: NaN, hisse: 1, terk: 0, taks: NaN, kaks: NaN, yencok: NaN, nizam: "" },
     mevcut: [],
@@ -54,5 +61,10 @@ export function eksikler(g: TeklifGirdisi): string[] {
   if (!(Number.isFinite(g.ticari.tasinma) && g.ticari.tasinma >= 0)) e.push("Taşınma yardımı");
   if (!sayi(g.ticari.teminatMektubu)) e.push("Teminat mektubu");
   if (!metin(g.firma.unvan)) e.push("Firma unvanı");
+  for (const [k, v] of Object.entries(g.kontrol ?? {})) {
+    if (!v) continue;
+    const ad = PARSEL_ADLARI[k as keyof Parsel] ?? k;
+    e.push(v.durum === "belirsiz" ? `${ad}: belgeden kontrol edilip onaylanmalı` : `${ad}: belgeden okunamadı, elle girilmeli`);
+  }
   return e;
 }

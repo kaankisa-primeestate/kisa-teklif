@@ -37,12 +37,22 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .soluk { color: var(--soluk); font-size: 13px; margin: 0; }
 fieldset { border: 0; border-top: 1px solid var(--cizgi); margin: 14px 0 0; padding: 12px 0 0; display: grid; gap: 10px; }
 legend { font-weight: 700; font-size: 16px; padding: 0 6px 0 0; }
-.iki { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+.iki { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; align-items: start; }
 .alan { display: grid; gap: 3px; font-size: 13px; }
 .alan em { color: var(--hata); font-style: normal; }
 .alan small { color: var(--soluk); }
 .onay { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 .onay input { width: auto; }
+.alan.k-belirsiz input { border-color: var(--uyari); background: #fff8e6; }
+.alan.k-okunamadi input { border-color: var(--hata); background: #fdeeee; }
+.ks { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; line-height: 1.3; }
+.ks.belirsiz { color: var(--uyari); }
+.ks.okunamadi { color: var(--hata); }
+.ks button { padding: 2px 8px; font-size: 12px; background: var(--uyari); border-color: var(--uyari); }
+.durumcip { font-size: 12px; padding: 1px 7px; border-radius: 10px; white-space: nowrap; }
+.durumcip.kesin { background: var(--own); color: var(--own-i); }
+.durumcip.belirsiz { background: #fbf0d6; color: var(--uyari); }
+.durumcip.okunamadi { background: #fdeeee; color: var(--hata); }
 .sonuc { margin: 0; font-size: 13px; background: var(--krem); padding: 6px 10px; border-radius: 4px; }
 .kaydir { overflow: auto; max-height: 280px; border: 1px solid var(--cizgi); border-radius: 4px; }
 .liste { border-collapse: collapse; width: 100%; font-size: 12px; }

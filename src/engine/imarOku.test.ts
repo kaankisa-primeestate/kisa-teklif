@@ -75,7 +75,11 @@ describe("e-İmar tablo biçimi (Netcad)", () => {
     const c = imarOku("İlçe K ADIKÖY A da/Parsel 968/91\nB inaY üksekliği Y ençok:1 5K at");
     const r = birlestir([a, b, c]);
     expect(r.parsel).toMatchObject({ ada: "968", parsel: "91", yencok: 15, cekmeArka: 4 });
+    expect(r.bulunan.find((b) => b.alan === "ada")?.guven).toBe("kesin");
+    expect(r.bulunan.find((b) => b.alan === "cekmeArka")?.guven).toBe("belirsiz");
     const eksikArka = birlestir([imarOku("Y anB ahçe m in.4m\nA rkaB ahçe m in.âm"), imarOku("Y anB ahçe m in.4m")]);
-    expect(eksikArka.notlar.some((n) => n.startsWith("ön ve arka bahçe"))).toBe(true);
+    expect(eksikArka.okunamayan).toEqual(expect.arrayContaining(["cekmeOn", "cekmeArka"]));
+    const celiski = birlestir([imarOku("maxTAKS:0.35"), imarOku("maxTAKS:0.85"), imarOku("maxTAKS:0.35")]);
+    expect(celiski.bulunan.find((b) => b.alan === "taks")).toMatchObject({ deger: 0.35, guven: "belirsiz", adaylar: [0.35, 0.85] });
   });
 });
