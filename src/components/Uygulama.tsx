@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { fmt, hesapla, mevcutUret } from "@/engine/hesap";
 import { ornek3210 } from "@/engine/ornek";
 import type { MevcutBolum, TeklifGirdisi } from "@/engine/types";
+import ImarYukle from "./ImarYukle";
 import TeklifDosyasi from "./TeklifDosyasi";
 
 const ANAHTAR = "kisa-teklif:girdi:v1";
@@ -90,6 +91,7 @@ export default function Uygulama() {
 
         <fieldset>
           <legend>1 · Parsel ve imar</legend>
+          <ImarYukle parsel={g.parsel} uygula={(d) => up((x) => ({ ...x, parsel: { ...x.parsel, ...d } }))} />
           <div className="iki">
             <Metin ad="İl" deger={g.parsel.il} set={P("il")} zorunlu />
             <Metin ad="İlçe" deger={g.parsel.ilce} set={P("ilce")} zorunlu />
