@@ -61,6 +61,33 @@ export interface Paylasim {
   hedefNet?: number;
   /** m² satış fiyatı, TL / net m² */
   m2FiyatNet?: number;
+  /**
+   * Daire maliklerinin baz hakkı neye göre bölünür:
+   * eşit, eski brüt m² oranında ya da arsa payı oranında.
+   * Dükkân malikleri her durumda malikDukkanEmsal kadar alır.
+   */
+  dagitim?: Dagitim;
+  serefiye?: Serefiye;
+}
+
+export type Dagitim = "esit" | "eskiM2" | "arsaPayi";
+
+/**
+ * Konum farkının parayla denkleştirilmesi. Her yeni dairenin konum katsayısı
+ * kat × cephe katsayısıdır; konum primi = net × birim değer × (katsayı − 1).
+ * Malik, aldığı dairenin primi ile hakkı oranındaki ortalama prim arasındaki
+ * farkı öder (+) ya da alır (−). Farkların toplamı sıfırdır.
+ */
+export interface Serefiye {
+  acik: boolean;
+  /** TL / net m² (boşsa m² satış fiyatı kullanılır) */
+  birimDeger?: number;
+  /** Zemin kat dairesinin katsayısı, ör. 0.90 */
+  zemin: number;
+  /** 1. kattan sonra her kat için artış, ör. 0.01 = kat başına %1 */
+  katArtisi: number;
+  on: number;
+  arka: number;
 }
 
 export interface Katsayilar {
@@ -134,6 +161,12 @@ export interface Eslesme {
   cepheDegisti: boolean;
   /** Yeni net, eski netin altında */
   kuculdu: boolean;
+  /** Dağıtım ağırlığı (daireler içinde, toplamı 1) */
+  agirlik: number;
+  /** Konum katsayısı (şerefiye açıksa) */
+  katsayi?: number;
+  /** Şerefiye denkleştirmesi, TL: + öder, − alır */
+  serefiyeFarki?: number;
 }
 
 export interface KatSatiri {
@@ -156,7 +189,9 @@ export interface TeklifSonucu {
   toplamBrut: number;
   malikHak: number;
   muteahhitHak: number;
-  /** Baz payla bir malik dairesi */
+  /** Bütün malik daireleri aynı büyüklükte mi */
+  esitDaireler: boolean;
+  /** Baz payla bir malik dairesi (eşit değilse ortalama) */
   hakDaire: Alan;
   /** Yeni malik dairesi */
   malikDaire: Alan;

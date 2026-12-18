@@ -82,3 +82,38 @@ describe("Bostancı 672/39 — hisseli parsel", () => {
     yakin(r.emsalHakki, 1030.09);
   });
 });
+
+describe("malikler arası dağıtım", () => {
+  const mevcut = [
+    { no: 1, kullanim: "daire" as const, kat: 1, cephe: "on" as const, brut: 120, arsaPayi: 60 },
+    { no: 2, kullanim: "daire" as const, kat: 1, cephe: "arka" as const, brut: 80, arsaPayi: 40 },
+  ];
+  const temel = { ...ornek3210, mevcut, paylasim: { malikOrani: 0.6 } };
+
+  it("eski m² oranında: 120 m²'lik daire hakkın %60'ını alır", () => {
+    const s = hesapla({ ...temel, paylasim: { malikOrani: 0.6, dagitim: "eskiM2" } });
+    const [a, b] = s.eslesmeler;
+    yakin(a.hak.emsal / (a.hak.emsal + b.hak.emsal), 0.6, 1e-9);
+    expect(s.esitDaireler).toBe(false);
+    yakin(a.yeni.alan.emsal, a.hak.emsal);
+    yakin(s.malikToplam, s.malikHak);
+  });
+
+  it("arsa payı eksikse hata verir ve eşit dağıtır", () => {
+    const s = hesapla({ ...temel, mevcut: [mevcut[0], { ...mevcut[1], arsaPayi: undefined }], paylasim: { malikOrani: 0.6, dagitim: "arsaPayi" } });
+    expect(s.uyarilar.some((u) => u.seviye === "hata" && u.metin.includes("Arsa payı"))).toBe(true);
+    expect(s.esitDaireler).toBe(true);
+  });
+
+  it("şerefiye: 1,15 ve 0,90 katsayılı iki eşit daire, 1 milyon TL denkleştirme", () => {
+    const s = hesapla({
+      ...temel,
+      parsel: { ...ornek3210.parsel, tapuAlani: 200 },
+      paylasim: { malikOrani: 0.3, hedefNet: 100, m2FiyatNet: 80000, serefiye: { acik: true, zemin: 1, katArtisi: 0, on: 1.15, arka: 0.9 } },
+    });
+    const [on, arka] = s.eslesmeler;
+    yakin(on.yeni.alan.net, 100);
+    yakin(on.serefiyeFarki!, 1_000_000, 1);
+    yakin(arka.serefiyeFarki!, -1_000_000, 1);
+  });
+});

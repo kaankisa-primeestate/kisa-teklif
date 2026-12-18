@@ -38,6 +38,8 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
   const p = g.parsel;
   const yuzde = (x: number) => `%${fmt(x * 100, Number.isInteger(Math.round(x * 1e4) / 100) ? 0 : 2)}`;
   const satisVar = s.toplamBedel > 0;
+  const ser = g.paylasim.serefiye?.acik ? g.paylasim.serefiye : undefined;
+  const dagitimAd = { esit: "eşit olarak", eskiM2: "eski brüt alanları oranında", arsaPayi: "arsa payları oranında" }[g.paylasim.dagitim ?? "esit"];
   const malikDukkan = s.yeniBolumler.filter((b) => b.sahip === "malik" && b.tip === "dukkan");
   const ozet = [
     ["Malik", "Daire", s.yeniBolumler.filter((b) => b.sahip === "malik" && b.tip === "daire")],
@@ -117,7 +119,7 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
         <h5>Paylaşım</h5>
         <p>
           Emsal alanının {yuzde(g.paylasim.malikOrani)}’ı ({fmt(s.malikHak)} m²) kat maliklerine, {yuzde(1 - g.paylasim.malikOrani)}’ı (
-          {fmt(s.muteahhitHak)} m²) firmamıza aittir.
+          {fmt(s.muteahhitHak)} m²) firmamıza aittir. Maliklerin daire payı daire malikleri arasında {dagitimAd} bölünür.
           {satisVar &&
             ` Dairesini ${fmt(g.paylasim.hedefNet ?? 0, 0)} m² nete büyütmek isteyen malikler eksik alanı net m² başına ${tl(g.paylasim.m2FiyatNet ?? 0)}’den satın alır; bu durumda malik payı ${yuzde(s.sonMalikOrani)}’a çıkar.`}
         </p>
@@ -237,7 +239,7 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
             </>
           )}
         </div>
-        <h5>Bir malik dairesi</h5>
+        <h5>{s.esitDaireler ? "Bir malik dairesi" : "Malik daireleri (ortalama; daire bazında 6. sayfada)"}</h5>
         <table>
           <thead>
             <tr>
@@ -250,7 +252,7 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
           <tbody>
             {[
               [`${yuzde(g.paylasim.malikOrani)} payla gelen`, s.hakDaire],
-              ...(satisVar ? [["Satın alınan", s.alinanDaire] as const] : []),
+              ...(satisVar ? [[s.esitDaireler ? "Satın alınan" : "Satın alınan (ortalama)", s.alinanDaire] as const] : []),
             ].map(([ad, a]) => (
               <tr key={ad as string}>
                 <td>{ad as string}</td>
@@ -287,7 +289,10 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
                     {tip}, {katAraligi(l)}
                   </td>
                   <td className="r">{l.length}</td>
-                  <td className="r">{fmt(l[0].alan.net)}</td>
+                  <td className="r">
+                    {new Set(l.map((b) => b.alan.net.toFixed(2))).size > 1 ? "ort. " : ""}
+                    {fmt(l.reduce((t, b) => t + b.alan.net, 0) / l.length)}
+                  </td>
                 </tr>
               ))}
           </tbody>
@@ -326,6 +331,7 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
               <th className="r">Yeni net</th>
               {satisVar && <th className="r">Alınan net</th>}
               {satisVar && <th className="r">Bedel TL</th>}
+              {ser && <th className="r">Şerefiye TL</th>}
             </tr>
           </thead>
           <tbody>
@@ -343,6 +349,11 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
                 <td className="r">{fmt(e.yeni.alan.net)}</td>
                 {satisVar && <td className="r">{e.alinan.net ? fmt(e.alinan.net) : "—"}</td>}
                 {satisVar && <td className="r">{e.bedel ? Math.round(e.bedel).toLocaleString("tr-TR") : "—"}</td>}
+                {ser && (
+                  <td className="r">
+                    {e.serefiyeFarki === undefined ? "—" : `${e.serefiyeFarki > 0 ? "+" : ""}${Math.round(e.serefiyeFarki).toLocaleString("tr-TR")}`}
+                  </td>
+                )}
               </tr>
             ))}
             {satisVar && (
@@ -350,10 +361,17 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
                 <td colSpan={6}>Toplam satın alınan</td>
                 <td className="r">{fmt(s.toplamAlinan.net)}</td>
                 <td className="r">{Math.round(s.toplamBedel).toLocaleString("tr-TR")}</td>
+                {ser && <td></td>}
               </tr>
             )}
           </tbody>
         </table>
+        {ser && (
+          <p className="soluk">
+            Şerefiye: + işaretli malik farkı öder, − işaretli malik alır; toplamı sıfırdır. Konum katsayısı = kat × cephe; zemin daire {fmt(ser.zemin)}, 1. kattan
+            sonra kat başına %{fmt(ser.katArtisi * 100, 1)} artış, ön cephe {fmt(ser.on)}, arka cephe {fmt(ser.arka)}.
+          </p>
+        )}
       </Sayfa>
 
       <Sayfa no={7} baslik="Kaba kat şemaları" g={g}>

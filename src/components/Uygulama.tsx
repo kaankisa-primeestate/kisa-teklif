@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { fmt, hesapla, mevcutUret } from "@/engine/hesap";
 import { ornek3210 } from "@/engine/ornek";
-import type { MevcutBolum, TeklifGirdisi } from "@/engine/types";
+import type { Dagitim, MevcutBolum, Serefiye, TeklifGirdisi } from "@/engine/types";
+
+const SEREFIYE: Serefiye = { acik: false, zemin: 0.9, katArtisi: 0.01, on: 1.05, arka: 0.95 };
 import ImarYukle from "./ImarYukle";
 import TeklifDosyasi from "./TeklifDosyasi";
 
@@ -71,6 +73,7 @@ export default function Uygulama() {
   const C = <K extends keyof TeklifGirdisi["katsayilar"]>(k: K) => (v: TeklifGirdisi["katsayilar"][K]) => up((x) => ({ ...x, katsayilar: { ...x.katsayilar, [k]: v } }));
   const n = (v: number | undefined, d = 0) => v ?? d;
   const bolum = (i: number, d: Partial<MevcutBolum>) => up((x) => ({ ...x, mevcut: x.mevcut.map((b, j) => (j === i ? { ...b, ...d } : b)) }));
+  const ser = g.paylasim.serefiye;
   const hatalar = s.uyarilar.filter((u) => u.seviye === "hata");
 
   return (
@@ -137,6 +140,7 @@ export default function Uygulama() {
                   <th>Cephe</th>
                   <th>Brüt m²</th>
                   <th>Net m²</th>
+                  <th>Arsa payı</th>
                 </tr>
               </thead>
               <tbody>
@@ -163,6 +167,9 @@ export default function Uygulama() {
                     </td>
                     <td>
                       <input type="number" step="any" value={b.net ?? ""} onChange={(e) => bolum(i, { net: e.target.value === "" ? undefined : Number(e.target.value) })} />
+                    </td>
+                    <td>
+                      <input type="number" step="any" value={b.arsaPayi ?? ""} onChange={(e) => bolum(i, { arsaPayi: e.target.value === "" ? undefined : Number(e.target.value) })} />
                     </td>
                   </tr>
                 ))}
@@ -191,8 +198,26 @@ export default function Uygulama() {
             <Sayi ad="Hedef daire net" birim="m²" deger={g.paylasim.hedefNet} set={Y("hedefNet")} />
             <Sayi ad="m² satış fiyatı" birim="TL/net m²" adim="1000" deger={g.paylasim.m2FiyatNet} set={Y("m2FiyatNet")} />
           </div>
+          <label className="alan">
+            <span>Daire malikleri arasında dağıtım</span>
+            <select value={g.paylasim.dagitim ?? "esit"} onChange={(e) => Y("dagitim")(e.target.value as Dagitim)}>
+              <option value="esit">Eşit</option>
+              <option value="eskiM2">Eski brüt m² oranında</option>
+              <option value="arsaPayi">Arsa payı oranında</option>
+            </select>
+          </label>
+          <Onay ad="Şerefiye farkını hesapla (kat ve cephe)" deger={!!ser?.acik} set={(v) => Y("serefiye")({ ...SEREFIYE, ...ser, acik: v })} />
+          {ser?.acik && (
+            <div className="iki">
+              <Sayi ad="Zemin daire katsayısı" deger={ser.zemin} set={(v) => Y("serefiye")({ ...ser, zemin: n(v, 1) })} />
+              <Sayi ad="Kat başına artış" birim="%" deger={Math.round(ser.katArtisi * 1000) / 10} set={(v) => Y("serefiye")({ ...ser, katArtisi: n(v) / 100 })} />
+              <Sayi ad="Ön cephe katsayısı" deger={ser.on} set={(v) => Y("serefiye")({ ...ser, on: n(v, 1) })} />
+              <Sayi ad="Arka cephe katsayısı" deger={ser.arka} set={(v) => Y("serefiye")({ ...ser, arka: n(v, 1) })} />
+              <Sayi ad="Birim değer" birim="TL/net m², boşsa satış fiyatı" adim="1000" deger={ser.birimDeger} set={(v) => Y("serefiye")({ ...ser, birimDeger: v })} />
+            </div>
+          )}
           <p className="sonuc">
-            Malik dairesi {fmt(s.malikDaire.net)} m² net · satış sonrası malik payı %{fmt(s.sonMalikOrani * 100)}
+            Malik dairesi {s.esitDaireler ? "" : "ort. "}{fmt(s.malikDaire.net)} m² net · satış sonrası malik payı %{fmt(s.sonMalikOrani * 100)}
           </p>
         </fieldset>
 
