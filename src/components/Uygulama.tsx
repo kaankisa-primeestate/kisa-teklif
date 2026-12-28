@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { fmt, hesapla, mevcutUret } from "@/engine/hesap";
+import { alternatifler, fmt, hesapla, mevcutUret } from "@/engine/hesap";
 import { bosGirdi, eksikler } from "@/engine/bos";
 import { imarHesabi } from "@/engine/hesap";
 import type { ImarOkuma } from "@/engine/imarOku";
 import type { Dagitim, KontrolIsareti, MevcutBolum, Parsel, Serefiye, TeklifGirdisi } from "@/engine/types";
 import ImarYukle from "./ImarYukle";
+import Alternatifler from "./Alternatifler";
 import TeklifDosyasi from "./TeklifDosyasi";
 
 const SEREFIYE: Serefiye = { acik: false, zemin: 0.9, katArtisi: 0.01, on: 1.05, arka: 0.95 };
@@ -89,6 +90,7 @@ export default function Uygulama() {
 
   const eksik = useMemo(() => eksikler(g), [g]);
   const s = useMemo(() => (eksik.length ? null : hesapla(g)), [g, eksik]);
+  const secenekler = useMemo(() => (s ? alternatifler(g) : []), [g, s]);
   const imar = imarHesabi(g.parsel);
   const up = (f: Yol) => setG((x) => f(x));
   const isaretsiz = (kontrol: TeklifGirdisi["kontrol"], k: keyof Parsel) => {
@@ -176,15 +178,24 @@ export default function Uygulama() {
             <Sayi ad="Hisse oranı" birim="0–1" deger={g.parsel.hisse} kontrol={kt("hisse")} set={(v) => P("hisse")(n(v, 1))} />
             <Sayi ad="Yola terk" birim="m²" deger={g.parsel.terk} kontrol={kt("terk")} set={(v) => P("terk")(n(v, 0))} />
             <Sayi ad="TAKS" deger={g.parsel.taks} kontrol={kt("taks")} set={(v) => P("taks")(n(v))} zorunlu />
-            <Sayi ad="KAKS" deger={g.parsel.kaks} kontrol={kt("kaks")} set={(v) => P("kaks")(n(v))} zorunlu />
+            <Sayi ad="KAKS" birim="planda yoksa 0" deger={g.parsel.kaks} kontrol={kt("kaks")} set={(v) => P("kaks")(n(v))} zorunlu />
             <Sayi ad="Yençok" birim="kat" adim="1" deger={g.parsel.yencok} kontrol={kt("yencok")} set={(v) => P("yencok")(n(v))} zorunlu />
             <Sayi ad="Ön bahçe" birim="m" deger={g.parsel.cekmeOn} kontrol={kt("cekmeOn")} set={P("cekmeOn")} />
             <Sayi ad="Yan bahçe" birim="m" deger={g.parsel.cekmeYan} kontrol={kt("cekmeYan")} set={P("cekmeYan")} />
             <Sayi ad="Arka bahçe" birim="m" deger={g.parsel.cekmeArka} kontrol={kt("cekmeArka")} set={P("cekmeArka")} />
+            <Sayi ad="Parsel cephesi" birim="m" deger={g.parsel.en} set={P("en")} />
+            <Sayi ad="Parsel derinliği" birim="m" deger={g.parsel.boy} set={P("boy")} />
+            <Sayi ad="Eski ruhsat iskân alanı" birim="m²" deger={g.parsel.mevcutIskan} set={P("mevcutIskan")} />
           </div>
           {var_(imar.tabanAlani) && var_(imar.emsalHakki) && (
             <p className="sonuc">
               Taban alanı {fmt(imar.tabanAlani)} m² · emsal hakkı {fmt(imar.emsalHakki)} m²
+              {s?.oturum && (
+                <>
+                  <br />
+                  Çekmelerden sonra {fmt(s.oturum.genislik)} × {fmt(s.oturum.derinlik)} m = {fmt(s.oturum.alan)} m² oturum (yan {fmt(s.oturum.yan)}, arka {fmt(s.oturum.arka)} m; dikdörtgen parsel kabulü)
+                </>
+              )}
             </p>
           )}
         </fieldset>
@@ -264,14 +275,25 @@ export default function Uygulama() {
         <fieldset>
           <legend>3 · Yeni bina</legend>
           <div className="iki">
-            <Sayi ad="Katta daire" adim="1" deger={g.kurgu.kattaDaire} set={(v) => K("kattaDaire")(v === undefined ? NaN : Math.max(1, Math.round(v)))} zorunlu />
+            <Sayi ad="Malik katında daire" adim="1" deger={g.kurgu.kattaDaire} set={(v) => K("kattaDaire")(v === undefined ? NaN : Math.max(1, Math.round(v)))} zorunlu />
+            <Sayi ad="Müteahhit katında daire" birim="boşsa aynı" adim="1" deger={g.kurgu.muteahhitKattaDaire} set={(v) => K("muteahhitKattaDaire")(v === undefined ? undefined : Math.max(1, Math.round(v)))} />
+            <Sayi ad="Giriş holü emsal" birim="m²" deger={g.kurgu.girisEmsal} set={K("girisEmsal")} />
+            <Sayi ad="Merdiven kulesi emsal" birim="m²" deger={g.kurgu.kuleEmsal} set={K("kuleEmsal")} />
             <Sayi ad="Malik dükkânı emsal" birim="m²" deger={g.kurgu.malikDukkanEmsal} set={(v) => K("malikDukkanEmsal")(n(v))} />
             <Sayi ad="Çatı katı emsal" birim="m²/daire" deger={g.kurgu.catiAlani} set={(v) => K("catiAlani")(n(v))} />
             <Sayi ad="Brüt / emsal" deger={g.katsayilar.brutEmsal} set={(v) => C("brutEmsal")(n(v, 1.3))} />
             <Sayi ad="Net / brüt" deger={g.katsayilar.netBrut} set={(v) => C("netBrut")(n(v, 0.8))} />
           </div>
           <Onay ad="En üst müteahhit katı çatı dubleksi olsun" deger={g.kurgu.catiDubleks} set={K("catiDubleks")} />
-          <Onay ad="Artan emsal zeminde müteahhit dükkânı olsun" deger={g.kurgu.zeminArtaniDukkan} set={K("zeminArtaniDukkan")} />
+          <Onay ad="Artan emsal önce zeminde kullanılsın" deger={g.kurgu.zeminArtaniDukkan} set={K("zeminArtaniDukkan")} />
+          <Onay ad="Zeminde ticaret mümkün (değilse artan alan daire olur)" deger={g.kurgu.zeminTicaret !== false} set={K("zeminTicaret")} />
+          {s && (
+            <p className="sonuc">
+              Ön tahmin: {s.gereksinim.otopark} araçlık otopark
+              {s.gereksinim.siginak > 0 && `, ${fmt(s.gereksinim.siginak, 0)} m² sığınak`}, yaklaşık {fmt(s.gereksinim.bodrumAlani, 0)} m² bodrum
+              {s.gereksinim.bodrumKat && ` (${s.gereksinim.bodrumKat} bodrum kat)`}
+            </p>
+          )}
         </fieldset>
 
         <fieldset>
@@ -352,6 +374,16 @@ export default function Uygulama() {
               </li>
             ))}
           </ul>
+        )}
+        {s && (
+          <Alternatifler
+            liste={secenekler}
+            konutNet={g.satis?.konutNet}
+            dukkanNet={g.satis?.dukkanNet}
+            varsayilan={g.paylasim.m2FiyatNet}
+            fiyat={(d) => up((x) => ({ ...x, satis: { ...x.satis, ...d } }))}
+            sec={(a) => up((x) => ({ ...x, kurgu: { ...x.kurgu, kattaDaire: a.kattaDaire, muteahhitKattaDaire: a.muteahhitKattaDaire, catiDubleks: a.catiDubleks } }))}
+          />
         )}
         {s && <TeklifDosyasi g={g} s={s} />}
       </main>

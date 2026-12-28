@@ -4,6 +4,7 @@ export const PARSEL_ADLARI: Record<keyof Parsel, string> = {
   il: "İl", ilce: "İlçe", mahalle: "Mahalle", sokak: "Sokak", pafta: "Pafta", ada: "Ada", parsel: "Parsel",
   tapuAlani: "Tapu alanı", hisse: "Hisse oranı", terk: "Yola terk", taks: "TAKS", kaks: "KAKS", yencok: "Yençok",
   nizam: "Nizam", cekmeOn: "Ön bahçe", cekmeYan: "Yan bahçe", cekmeArka: "Arka bahçe",
+  en: "Parsel cephesi", boy: "Parsel derinliği", mevcutIskan: "Eski iskân alanı",
 };
 
 /** Bugünün tarihi, yerel saatle (YYYY-AA-GG). */
@@ -16,7 +17,7 @@ export function bugun(): string {
 /**
  * Yeni teklifin başlangıç hâli. Projeye özgü her alan boştur (sayılar NaN).
  * Yalnızca yöntemin varsayılanları doludur: brüt/emsal 1,30, net/brüt 0,80,
- * dubleks çatı katı 30 m², hisse 1, terk 0.
+ * dubleks çatı katı 30 m², giriş holü ve merdiven kulesi 12’şer m² emsal, hisse 1, terk 0.
  */
 export function bosGirdi(): TeklifGirdisi {
   return {
@@ -25,7 +26,7 @@ export function bosGirdi(): TeklifGirdisi {
     tarih: bugun(),
     parsel: { il: "", ilce: "", mahalle: "", sokak: "", pafta: "", ada: "", parsel: "", tapuAlani: NaN, hisse: 1, terk: 0, taks: NaN, kaks: NaN, yencok: NaN, nizam: "" },
     mevcut: [],
-    kurgu: { kattaDaire: NaN, catiDubleks: true, catiAlani: 30, zeminArtaniDukkan: true, malikDukkanEmsal: NaN },
+    kurgu: { kattaDaire: NaN, catiDubleks: true, catiAlani: 30, zeminArtaniDukkan: true, malikDukkanEmsal: NaN, girisEmsal: 12, kuleEmsal: 12 },
     paylasim: { malikOrani: NaN, dagitim: "esit" },
     katsayilar: { brutEmsal: 1.3, netBrut: 0.8 },
     ticari: { sureAy: NaN, kiraAylik: NaN, tasinma: NaN, teminatMektubu: NaN, ipotek: NaN, gecikme: "", yarisiBizden: false },
@@ -47,7 +48,7 @@ export function eksikler(g: TeklifGirdisi): string[] {
   if (!metin(p.parsel)) e.push("Parsel");
   if (!sayi(p.tapuAlani)) e.push("Tapu alanı");
   if (!sayi(p.taks)) e.push("TAKS");
-  if (!sayi(p.kaks)) e.push("KAKS");
+  if (!sayi(p.kaks) && p.kaks !== 0) e.push("KAKS (planda yoksa 0 yazın)");
   if (!sayi(p.yencok)) e.push("Yençok");
   if (!g.mevcut.some((b) => b.kullanim === "daire")) e.push("Mevcut bina listesi (en az bir daire)");
   if (g.mevcut.some((b) => !(b.brut > 0))) e.push("Mevcut bölümlerin brüt m²'si");

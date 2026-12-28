@@ -27,6 +27,11 @@ export interface Parsel {
   cekmeOn?: number;
   cekmeYan?: number;
   cekmeArka?: number;
+  /** Parselin yol cephesi genişliği ve derinliği, m (dikdörtgen kabulü). Girilirse oturum çekmelere göre de sınanır. */
+  en?: number;
+  boy?: number;
+  /** Eski ruhsat / iskândaki iskâna konu toplam inşaat alanı, m² (riskli yapı plan notu karşılaştırması) */
+  mevcutIskan?: number;
 }
 
 /** Adım 2 — Mevcut bağımsız bölüm */
@@ -55,6 +60,21 @@ export interface Kurgu {
   zeminArtaniDukkan: boolean;
   /** Yeni binada malik dükkânı başına emsal alanı, m² */
   malikDukkanEmsal: number;
+  /** Bina giriş holünün ve çatıdaki merdiven kulesinin emsale giren alanı, m²; paylaşımdan önce düşülür */
+  girisEmsal?: number;
+  kuleEmsal?: number;
+  /** Müteahhit katındaki daire sayısı; boşsa malik katıyla aynı */
+  muteahhitKattaDaire?: number;
+  /** Zeminde ticaret mümkün mü; değilse artan zemin alanı müteahhit dairesi olur. Boşsa evet. */
+  zeminTicaret?: boolean;
+}
+
+/** Müteahhit bölümlerinin değerlemesi (yalnızca alternatif karşılaştırmasında kullanılır) */
+export interface Satis {
+  /** TL / net m²; boşsa malike m² satış fiyatı */
+  konutNet?: number;
+  /** TL / net m²; boşsa konut fiyatı */
+  dukkanNet?: number;
 }
 
 /** Adım 4 — Paylaşım */
@@ -136,6 +156,7 @@ export interface TeklifGirdisi {
   kurgu: Kurgu;
   paylasim: Paylasim;
   katsayilar: Katsayilar;
+  satis?: Satis;
   ticari: Ticari;
   firma: Firma;
 }
@@ -217,10 +238,54 @@ export interface TeklifSonucu {
   sonMalikOrani: number;
   malikKatSayisi: number;
   muteahhitKatSayisi: number;
+  /** Zemindeki müteahhit bölümü (dükkân ya da daire), emsal m² */
   muteahhitDukkan: number;
+  /** Giriş holü + merdiven kulesi */
+  ortakEmsal: number;
+  /** Bir katta kullanılabilecek en çok emsal (TAKS ve çekme mesafelerinden) */
+  katKapasitesi: number;
+  /** Çekme mesafelerinden kalan oturum alanı; parsel ölçüsü yoksa tanımsız */
+  oturum?: Oturum;
+  /** Hiçbir yere sığmayan emsal */
+  yerlesmeyen: number;
+  /** Malik ve müteahhidin aynı katı paylaştığı kat */
+  karmaKat?: number;
+  gereksinim: Gereksinim;
   kullanilanEmsal: number;
   yeniBolumler: YeniBolum[];
   eslesmeler: Eslesme[];
   katlar: KatSatiri[];
   uyarilar: Uyari[];
+}
+
+export interface Oturum {
+  genislik: number;
+  derinlik: number;
+  alan: number;
+  yan: number;
+  arka: number;
+}
+
+/** Bodrumu belirleyen zorunlu alanlar (ön tahmin) */
+export interface Gereksinim {
+  otopark: number;
+  siginak: number;
+  /** Bodrumda gereken yaklaşık alan, m² */
+  bodrumAlani: number;
+  /** Parsel ölçüsü girilmişse gereken bodrum kat sayısı */
+  bodrumKat?: number;
+}
+
+export interface Alternatif {
+  kattaDaire: number;
+  muteahhitKattaDaire: number;
+  catiDubleks: boolean;
+  dukkan: number;
+  daireSayisi: number;
+  ortNet: number;
+  yerlesmeyen: number;
+  /** Müteahhit bölümlerinin toplam satış değeri, TL */
+  deger: number;
+  cepheDegisen: number;
+  secili: boolean;
 }

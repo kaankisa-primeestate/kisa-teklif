@@ -118,7 +118,7 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
         </p>
         <h5>Paylaşım</h5>
         <p>
-          Emsal alanının {yuzde(g.paylasim.malikOrani)}’ı ({fmt(s.malikHak)} m²) kat maliklerine, {yuzde(1 - g.paylasim.malikOrani)}’ı (
+          {s.ortakEmsal > 0 ? `Giriş holü ve merdiven kulesi (${fmt(s.ortakEmsal)} m²) düşüldükten sonra emsal` : "Emsal"} alanının {yuzde(g.paylasim.malikOrani)}’ı ({fmt(s.malikHak)} m²) kat maliklerine, {yuzde(1 - g.paylasim.malikOrani)}’ı (
           {fmt(s.muteahhitHak)} m²) firmamıza aittir. Maliklerin daire payı daire malikleri arasında {dagitimAd} bölünür.
           {satisVar &&
             ` Dairesini ${fmt(g.paylasim.hedefNet ?? 0, 0)} m² nete büyütmek isteyen malikler eksik alanı net m² başına ${tl(g.paylasim.m2FiyatNet ?? 0)}’den satın alır; bu durumda malik payı ${yuzde(s.sonMalikOrani)}’a çıkar.`}
@@ -163,9 +163,15 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
               <td className="r">{fmt(s.tabanAlani)} m²</td>
             </tr>
             <tr>
-              <td>KAKS {fmt(p.kaks)} · emsal hakkı</td>
+              <td>{p.kaks > 0 ? `KAKS ${fmt(p.kaks)}` : `Taban alanı × ${p.yencok} kat`} · emsal hakkı</td>
               <td className="r">{fmt(s.emsalHakki)} m²</td>
             </tr>
+            {s.ortakEmsal > 0 && (
+              <tr>
+                <td>Giriş holü ve merdiven kulesi (paylaşım dışı)</td>
+                <td className="r">{fmt(s.ortakEmsal)} m²</td>
+              </tr>
+            )}
             <tr>
               <td>Toplam brüt (× {fmt(g.katsayilar.brutEmsal)})</td>
               <td className="r">{fmt(s.toplamBrut)} m²</td>
@@ -308,7 +314,9 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
       </Sayfa>
 
       <Sayfa no={5} baslik="Paylaşım krokisi" g={g}>
-        <h4>Zemin ve 1.–{s.malikKatSayisi}. katlar maliklerin</h4>
+        <h4>
+          Zemin ve 1.–{s.malikKatSayisi}. katlar maliklerin{s.karmaKat ? `; ${s.karmaKat}. katı müteahhitle paylaşırlar` : ""}
+        </h4>
         <Kesit g={g} s={s} />
         <div className="leg">
           <span>
@@ -450,7 +458,7 @@ function Kesit({ g, s }: { g: TeklifGirdisi; s: TeklifSonucu }) {
     rows.push(
       <div className="row" key="cati">
         <div className="units">
-          {Array.from({ length: g.kurgu.kattaDaire }, (_, i) => (
+          {Array.from({ length: s.yeniBolumler.filter((b) => b.tip === "dubleks").length }, (_, i) => (
             <div key={i} className="u T">
               <b>Dubleks üst</b>
               {fmt(g.kurgu.catiAlani)} E
