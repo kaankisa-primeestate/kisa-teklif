@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alternatifler, gereksinimHesabi, hesapla, imarHesabi, mevcutUret, oturumHesabi } from "./hesap";
+import { alternatifler, enYuksekMalikOrani, fizibilite, gereksinimHesabi, hesapla, imarHesabi, mevcutUret, oranTablosu, oturumHesabi, yapiHesabi } from "./hesap";
 import { ornek3210 } from "./__ornekler__/ornek3210";
 import type { TeklifGirdisi } from "./types";
 
@@ -218,5 +218,111 @@ describe("ortak alan ve imar sınırları", () => {
     const r = gereksinimHesabi(ornek3210.parsel, [...Array.from({ length: 12 }, () => b("daire", 75)), b("dukkan", 130)]);
     expect(r.otopark).toBe(6);
     yakin(r.siginak, 12 * 3 + 5);
+  });
+});
+
+describe("1. aşama: yapı hesabı", () => {
+  const g: TeklifGirdisi = { ...ornek3210, kurgu: { ...ornek3210.kurgu, girisEmsal: 12, kuleEmsal: 12 } };
+  it("3210/54: paylaşılabilir emsal ve net, belgedeki örnekle aynı", () => {
+    const y = yapiHesabi(g);
+    yakin(y.toplam.emsal, 2061.89);
+    yakin(y.paylasilan.emsal, 2037.89);
+    yakin(y.paylasilan.net, 2119.4);
+    expect(y.enAzKat).toBe(8); // 2050 × 1,3 / 348,63 = 7,64
+    expect(y.enCokKat).toBe(15);
+  });
+  it("mevcut bina ve paylaşım boşken çalışır", async () => {
+    const { bosGirdi } = await import("./bos");
+    yakin(yapiHesabi({ ...bosGirdi(), parsel: ornek3210.parsel }).toplam.emsal, 2061.89);
+  });
+  it("emsal kat sınırına sığmıyorsa hata verir", () => {
+    expect(yapiHesabi({ ...g, parsel: { ...g.parsel, yencok: 5 } }).uyarilar.some((u) => u.seviye === "hata")).toBe(true);
+  });
+});
+
+describe("dönüşüm: küçülme, tip ve sınama", () => {
+  const ortak = { ...ornek3210.kurgu, girisEmsal: 12, kuleEmsal: 12 };
+  const net = [110, 110, 80, 80, 60, 60];
+  const mevcut = net.map((n, i) => ({ no: i + 1, kullanim: "daire" as const, kat: Math.floor(i / 2) + 1, cephe: (i % 2 ? "arka" : "on") as "on" | "arka", brut: n / 0.8, net: n }));
+
+  it("3210/54 %60: hak 60,36 net, küçülme %24,5", () => {
+    const s = hesapla({ ...ornek3210, kurgu: ortak, paylasim: { malikOrani: 0.6 } });
+    yakin(s.hakDaire.net, 60.36);
+    yakin(s.eslesmeler.find((e) => e.eski.kullanim === "daire")!.degisim, -0.2455, 1e-3);
+  });
+
+  it("eski net oranında herkes aynı yüzdede küçülür", () => {
+    const s = hesapla({ ...ornek3210, kurgu: ortak, mevcut, parsel: { ...ornek3210.parsel, tapuAlani: 300 }, paylasim: { malikOrani: 0.6, dagitim: "eskiM2" } });
+    const d = s.eslesmeler.map((e) => e.degisim);
+    d.forEach((x) => yakin(x, d[0], 1e-9));
+    yakin(s.eslesmeler.reduce((t, e) => t + e.hak.net, 0), (300 * 2.07 - 24) * 0.6 * 1.04);
+  });
+
+  it("tipleme en çok 3 tip çıkarır, toplam alan ve para korunur", () => {
+    const m = Array.from({ length: 12 }, (_, i) => ({ no: i + 1, kullanim: "daire" as const, kat: Math.floor(i / 2) + 1, cephe: (i % 2 ? "arka" : "on") as "on" | "arka", brut: 0, net: 70 + i * 4 }));
+    const s = hesapla({ ...ornek3210, kurgu: ortak, mevcut: m, paylasim: { malikOrani: 0.5, dagitim: "eskiM2", tipleme: true, m2FiyatNet: 200000 } });
+    expect(new Set(s.eslesmeler.map((e) => e.yeni.alan.net.toFixed(3))).size).toBe(3);
+    yakin(s.eslesmeler.reduce((t, e) => t + e.tipBedel, 0), 0, 1);
+    yakin(s.eslesmeler.reduce((t, e) => t + e.yeni.alan.emsal, 0), s.malikHak);
+  });
+
+  it("eski alanını koruma: her malik en az eski netini alır, farkı öder", () => {
+    const s = hesapla({ ...ornek3210, kurgu: ortak, paylasim: { malikOrani: 0.6, dagitim: "eskiM2", hedefEskiOran: 1, m2FiyatNet: 220000 } });
+    const e = s.eslesmeler.find((x) => x.eski.kullanim === "daire")!;
+    yakin(e.yeni.alan.net, 80);
+    yakin(e.bedel, 4320793, 1);
+  });
+
+  it("dükkân alanı boşsa eski net korunur; bodrumdaki daire kaybolmaz", () => {
+    const m = [{ no: 1, kullanim: "dukkan" as const, kat: 0, cephe: "on" as const, brut: 0, net: 52 }, { ...mevcut[0], no: 2, kat: -1 }, ...mevcut.slice(1).map((b) => ({ ...b, no: b.no + 1 }))];
+    const s = hesapla({ ...ornek3210, mevcut: m, kurgu: { ...ortak, malikDukkanEmsal: NaN }, paylasim: { malikOrani: 0.6, dagitim: "eskiM2" } });
+    yakin(s.eslesmeler[0].yeni.alan.net, 52);
+    expect(s.eslesmeler).toHaveLength(m.length);
+  });
+
+  it("m² satışı aynı fiyattan müteahhit cirosunu değiştirmez", () => {
+    const g = { ...ornek3210, kurgu: ortak, maliyet: { brutM2: 32000, digerOran: 0.15, hedefKar: 0.2 } };
+    const a = fizibilite(g, hesapla(g))!;
+    const h = { ...g, paylasim: { malikOrani: 0.6, m2FiyatNet: 220000 } };
+    yakin(a.ciro, fizibilite(h, hesapla(h))!.ciro, 1);
+    yakin(a.ciro, 2037.89 * 0.4 * 1.04 * 220000, 2000);
+    const o = enYuksekMalikOrani(h)!;
+    expect(oranTablosu(h, [o])[0].karOrani).toBeGreaterThanOrEqual(0.2);
+    expect(oranTablosu(h, [o + 0.005])[0].karOrani).toBeLessThan(0.2);
+  });
+});
+
+describe("gerçek tekliflerle karşılaştırma", () => {
+  const bina = (n: number, katta: number) => Array.from({ length: n }, (_, i) => ({ no: i + 1, kullanim: "daire" as const, kat: Math.floor(i / katta), cephe: (i % katta < Math.ceil(katta / 2) ? "on" : "arka") as "on" | "arka", brut: 120 }));
+  it("711/16: 36 malik + 9 müteahhit dairesi, 87,11 emsal / 118 brüt / 95 net", () => {
+    const s = hesapla({
+      ...ornek3210,
+      parsel: { ...ornek3210.parsel, tapuAlani: 1992 },
+      mevcut: bina(36, 3),
+      katsayilar: { brutEmsal: 118 / 87.11, netBrut: 95 / 118 },
+      kurgu: { ...ornek3210.kurgu, kattaDaire: 3, catiAlani: 60, girisEmsal: 12.7, kuleEmsal: 13, malikDukkanEmsal: NaN },
+      paylasim: { malikOrani: 3135.96 / (4123.44 - 25.7) },
+    });
+    yakin(s.malikDaire.emsal, 87.11);
+    yakin(s.malikDaire.net, 95);
+    const mut = s.yeniBolumler.filter((b) => b.sahip === "muteahhit");
+    expect(mut).toHaveLength(9);
+    expect(mut.filter((b) => b.tip === "dubleks")).toHaveLength(3);
+    expect(s.malikKatSayisi + s.muteahhitKatSayisi).toBe(14);
+    yakin(s.muteahhitToplam, 963.99, 2.5); // teklifte 1,8 m² yuvarlama açığı var
+  });
+  it("2980/43: 20 malik + 8 müteahhit dairesi, 91,70 emsal / 128 brüt / 96 net", () => {
+    const s = hesapla({
+      ...ornek3210,
+      parsel: { ...ornek3210.parsel, tapuAlani: 1277.17 },
+      mevcut: bina(20, 2),
+      katsayilar: { brutEmsal: 128 / 91.7, netBrut: 96 / 128 },
+      kurgu: { ...ornek3210.kurgu, girisEmsal: 5, kuleEmsal: 10, malikDukkanEmsal: NaN },
+      paylasim: { malikOrani: 1834 / (2643.74 - 15) },
+    });
+    yakin(s.malikDaire.emsal, 91.7);
+    yakin(s.malikDaire.net, 96);
+    expect(s.yeniBolumler.filter((b) => b.sahip === "muteahhit")).toHaveLength(8);
+    expect(1 + s.malikKatSayisi + s.muteahhitKatSayisi).toBe(14);
   });
 });

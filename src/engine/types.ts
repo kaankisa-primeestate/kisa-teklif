@@ -47,7 +47,13 @@ export interface MevcutBolum {
   /** Net alan, m² (bilinmiyorsa boş) */
   net?: number;
   arsaPayi?: number;
+  oda?: string;
+  /** Ruhsatsız kapatılan / eklenen alan, m². Hak doğurmaz, yalnızca bilgi olarak gösterilir. */
+  ruhsatsiz?: number;
 }
+
+/** Eski net alanların dayanağı; küçülme yüzdesinin güvenilirliğini belirler */
+export type AlanKaynagi = "proje" | "roleve" | "beyan";
 
 /** Adım 3 — Yeni bina tercihleri */
 export interface Kurgu {
@@ -58,7 +64,7 @@ export interface Kurgu {
   catiAlani: number;
   /** Müteahhide kalan artık emsal zeminde dükkâna çevrilir */
   zeminArtaniDukkan: boolean;
-  /** Yeni binada malik dükkânı başına emsal alanı, m² */
+  /** Yeni binada malik dükkânı başına emsal alanı, m². Boşsa (NaN) her dükkân eski net alanını korur. */
   malikDukkanEmsal: number;
   /** Bina giriş holünün ve çatıdaki merdiven kulesinin emsale giren alanı, m²; paylaşımdan önce düşülür */
   girisEmsal?: number;
@@ -83,12 +89,18 @@ export interface Paylasim {
   malikOrani: number;
   /** Maliklerin ulaşmak istediği daire net alanı, m². Boşsa m² satışı yok. */
   hedefNet?: number;
+  /** Her malik eski netinin en az bu oranına (0–1) ulaşacak kadar m² satın alır; 1 = eski alanını korur */
+  hedefEskiOran?: number;
+  /** Kabul edilen en yüksek küçülme (0–1); aşan malikler uyarılır */
+  kuculmeSiniri?: number;
+  /** Farklı büyüklükteki haklar en çok 3 daire tipinde toplanır; fark malikler arasında parayla denkleşir */
+  tipleme?: boolean;
   /** m² satış fiyatı, TL / net m² */
   m2FiyatNet?: number;
   /**
    * Daire maliklerinin baz hakkı neye göre bölünür:
-   * eşit, eski brüt m² oranında ya da arsa payı oranında.
-   * Dükkân malikleri her durumda malikDukkanEmsal kadar alır.
+   * eşit, eski net m² oranında ya da arsa payı oranında.
+   * Dükkân malikleri havuzdan önce kendi dükkân alanlarını alır.
    */
   dagitim?: Dagitim;
   serefiye?: Serefiye;
@@ -119,6 +131,16 @@ export interface Katsayilar {
   brutEmsal: number;
   /** Net = brüt × netBrut */
   netBrut: number;
+}
+
+/** Oranın sınanması için müteahhit tarafı kabulleri; teklif dosyasına girmez */
+export interface Maliyet {
+  /** İnşaat maliyeti, TL / brüt m² */
+  brutM2?: number;
+  /** Proje, harç, finansman ve genel gider: inşaat maliyetine oranı (0–1) */
+  digerOran?: number;
+  /** Ciroya oranla hedef kâr (0–1) */
+  hedefKar?: number;
 }
 
 /** Adım 6 — Ticari şartlar */
@@ -153,6 +175,8 @@ export interface TeklifGirdisi {
   tarih: string;
   parsel: Parsel;
   mevcut: MevcutBolum[];
+  alanKaynagi?: AlanKaynagi;
+  maliyet?: Maliyet;
   kurgu: Kurgu;
   paylasim: Paylasim;
   katsayilar: Katsayilar;
@@ -193,6 +217,14 @@ export interface Eslesme {
   bedel: number;
   /** Cephe korunamadı */
   cepheDegisti: boolean;
+  /** Tapu/proje neti; yoksa brütten tahmin */
+  eskiNet: number;
+  eskiNetTahmin: boolean;
+  /** Yeni net / eski net − 1; küçülme eksi */
+  degisim: number;
+  /** Daire tipine yuvarlama farkı, net m² ve TL: + öder, − alır; toplamı sıfırdır */
+  tipFarki: number;
+  tipBedel: number;
   /** Yeni net, eski netin altında */
   kuculdu: boolean;
   /** Dağıtım ağırlığı (daireler içinde, toplamı 1) */
@@ -288,4 +320,58 @@ export interface Alternatif {
   deger: number;
   cepheDegisen: number;
   secili: boolean;
+}
+
+/** 1. aşama: imar verisinden çıkan yapı, mevcut binadan ve paylaşımdan bağımsız */
+export interface YapiHesabi {
+  arsaEsas: number;
+  tabanAlani: number;
+  toplam: Alan;
+  ortak: Alan;
+  paylasilan: Alan;
+  /** Örnek projelerdeki net/emsal oranlarıyla paylaşılabilir netin alt ve üst ucu */
+  netAralik: [number, number];
+  /** Kat sayısına göre bir katın alması gereken ve alabileceği emsal */
+  secenekler: KatSecenegi[];
+  /** Emsalin tamamının sığdığı en az ve en çok kat */
+  enAzKat?: number;
+  enCokKat?: number;
+  /** Eski ruhsat hakkıyla (riskli yapı plan notu) çıkan brüt ve net; girilmişse */
+  eskiHak?: { brut: number; net: number; avantajli: boolean };
+  uyarilar: Uyari[];
+}
+
+export interface KatSecenegi {
+  kat: number;
+  /** Emsalin tamamı için kat başına gereken alan */
+  gereken: Alan;
+  /** TAKS ve bahçelerin izin verdiği en büyük kat brütü */
+  enCokBrut: number;
+  oturum?: Oturum;
+  sigar: boolean;
+}
+
+export interface Fizibilite {
+  satisGeliri: number;
+  malikOdemesi: number;
+  ciro: number;
+  insaat: number;
+  bodrum: number;
+  kira: number;
+  diger: number;
+  gider: number;
+  kar: number;
+  /** Kâr / ciro */
+  karOrani: number;
+}
+
+export interface OranSatiri {
+  malikOrani: number;
+  /** Hakla gelen ortalama malik dairesi, net m² */
+  hakNet: number;
+  /** Hakla ortalama değişim (satın alma hariç) */
+  degisim: number;
+  kar: number;
+  karOrani: number;
+  uygun: boolean;
 }

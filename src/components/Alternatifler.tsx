@@ -1,42 +1,22 @@
 import { fmt } from "@/engine/hesap";
-import type { Alternatif, Satis } from "@/engine/types";
+import type { Alternatif } from "@/engine/types";
 
 interface Props {
   liste: Alternatif[];
-  konutNet?: number;
-  dukkanNet?: number;
-  /** Konut fiyatı boşsa kullanılan m² satış fiyatı */
+  /** Konut satış fiyatı, TL / net m² */
   varsayilan?: number;
-  fiyat: (d: Satis) => void;
   sec: (a: Alternatif) => void;
 }
 
-const deger = (x?: number) => (x !== undefined && Number.isFinite(x) ? x : "");
-
 /** Müteahhit payını değerlendirmenin yolları. Yalnızca ekranda görünür, teklif dosyasına girmez. */
-export default function Alternatifler({ liste, konutNet, dukkanNet, varsayilan, fiyat, sec }: Props) {
-  const fiyatVar = (konutNet ?? 0) > 0 || (varsayilan ?? 0) > 0;
+export default function Alternatifler({ liste, varsayilan, sec }: Props) {
+  const fiyatVar = (varsayilan ?? 0) > 0;
   const enIyi = liste[0]?.deger ?? 0;
-  const oku = (v: string) => (v === "" ? undefined : Number(v));
   return (
-    <section className="secenek ekran">
+    <section className="kart">
       <h2>Müteahhit payı için alternatifler</h2>
       <p className="soluk">Malik hakları hepsinde aynıdır. Bu tablo teklif dosyasına ve PDF’e girmez.</p>
-      <div className="iki">
-        <label className="alan">
-          <span>
-            Konut satış <small>(TL/net m²)</small>
-          </span>
-          <input type="number" step="1000" value={deger(konutNet)} placeholder={varsayilan ? String(varsayilan) : ""} onChange={(e) => fiyat({ konutNet: oku(e.target.value) })} />
-        </label>
-        <label className="alan">
-          <span>
-            Dükkân satış <small>(TL/net m²)</small>
-          </span>
-          <input type="number" step="1000" value={deger(dukkanNet)} placeholder="konutla aynı" onChange={(e) => fiyat({ dukkanNet: oku(e.target.value) })} />
-        </label>
-      </div>
-      {!fiyatVar && <p className="soluk">Sıralama için konut satış fiyatını girin.</p>}
+      {!fiyatVar && <p className="soluk">Sıralama için m² satış fiyatını girin.</p>}
       {fiyatVar && liste.length === 0 && <p className="soluk">Bu paylaşımda imar sınırlarına uyan bir kurgu bulunamadı.</p>}
       {fiyatVar && liste.length > 0 && (
         <div className="kaydir">

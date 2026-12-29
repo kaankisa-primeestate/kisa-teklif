@@ -1,13 +1,16 @@
 import { fmt, tl } from "@/engine/hesap";
 import type { TeklifGirdisi, TeklifSonucu, YeniBolum } from "@/engine/types";
+import { KatPlanlari, Kesit, Lejant, katAdi as katAd } from "./Cizimler";
 
 const SAYFA = 8;
 const cepheAd = (c: string) => (c === "on" ? "ön" : "arka");
-const katAd = (k: number) => (k === 0 ? "Zemin" : `${k}. kat`);
 const tarihTr = (iso: string) => {
   const [y, m, d] = iso.split("-");
   return d && m && y ? `${d}.${m}.${y}` : iso;
 };
+
+const isaretli = (x: number) => `${x > 0 ? "+" : "−"}${Math.abs(Math.round(x)).toLocaleString("tr-TR")}`;
+export const degisimYaz = (x: number) => (Math.abs(x) < 0.0005 ? "%0" : `${x > 0 ? "+" : "−"}%${fmt(Math.abs(x) * 100, 1)}`);
 
 function Sayfa({ no, baslik, g, children, className }: { no: number; baslik?: string; g: TeklifGirdisi; children: React.ReactNode; className?: string }) {
   return (
@@ -39,7 +42,7 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
   const yuzde = (x: number) => `%${fmt(x * 100, Number.isInteger(Math.round(x * 1e4) / 100) ? 0 : 2)}`;
   const satisVar = s.toplamBedel > 0;
   const ser = g.paylasim.serefiye?.acik ? g.paylasim.serefiye : undefined;
-  const dagitimAd = { esit: "eşit olarak", eskiM2: "eski brüt alanları oranında", arsaPayi: "arsa payları oranında" }[g.paylasim.dagitim ?? "esit"];
+  const dagitimAd = { esit: "eşit olarak", eskiM2: "eski net alanları oranında", arsaPayi: "arsa payları oranında" }[g.paylasim.dagitim ?? "esit"];
   const malikDukkan = s.yeniBolumler.filter((b) => b.sahip === "malik" && b.tip === "dukkan");
   const ozet = [
     ["Malik", "Daire", s.yeniBolumler.filter((b) => b.sahip === "malik" && b.tip === "daire")],
@@ -48,6 +51,7 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
     ["Müteahhit", "Dubleks", s.yeniBolumler.filter((b) => b.tip === "dubleks")],
     ["Müteahhit", "Dükkân", s.yeniBolumler.filter((b) => b.sahip === "muteahhit" && b.tip === "dukkan")],
   ] as const;
+  const tipVar = s.eslesmeler.some((e) => Math.abs(e.tipBedel) > 1);
   const enUst = s.malikKatSayisi + s.muteahhitKatSayisi;
   const sart: [string, string][] = [
     ["İnşaat süresi", `Ruhsat tarihinden itibaren ${g.ticari.sureAy} ay`],
@@ -121,7 +125,7 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
           {s.ortakEmsal > 0 ? `Giriş holü ve merdiven kulesi (${fmt(s.ortakEmsal)} m²) düşüldükten sonra emsal` : "Emsal"} alanının {yuzde(g.paylasim.malikOrani)}’ı ({fmt(s.malikHak)} m²) kat maliklerine, {yuzde(1 - g.paylasim.malikOrani)}’ı (
           {fmt(s.muteahhitHak)} m²) firmamıza aittir. Maliklerin daire payı daire malikleri arasında {dagitimAd} bölünür.
           {satisVar &&
-            ` Dairesini ${fmt(g.paylasim.hedefNet ?? 0, 0)} m² nete büyütmek isteyen malikler eksik alanı net m² başına ${tl(g.paylasim.m2FiyatNet ?? 0)}’den satın alır; bu durumda malik payı ${yuzde(s.sonMalikOrani)}’a çıkar.`}
+            ` Dairesini ${g.paylasim.hedefNet ? `${fmt(g.paylasim.hedefNet, 0)} m² nete çıkarmak` : `eski net alanının %${fmt((g.paylasim.hedefEskiOran ?? 0) * 100, 0)}'ine tamamlamak`} isteyen malikler eksik alanı net m² başına ${tl(g.paylasim.m2FiyatNet ?? 0)}’den satın alır; bu durumda malik payı ${yuzde(s.sonMalikOrani)}’a çıkar.`}
         </p>
         <h5>Şartlar</h5>
         <table>
@@ -318,20 +322,7 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
           Zemin ve 1.–{s.malikKatSayisi}. katlar maliklerin{s.karmaKat ? `; ${s.karmaKat}. katı müteahhitle paylaşırlar` : ""}
         </h4>
         <Kesit g={g} s={s} />
-        <div className="leg">
-          <span>
-            <i className="M" />
-            Kat malikleri
-          </span>
-          <span>
-            <i className="T" />
-            Müteahhit
-          </span>
-          <span>
-            <i className="C" />
-            Ortak alan
-          </span>
-        </div>
+        <Lejant />
       </Sayfa>
 
       <Sayfa no={6} baslik="Eski ve yeni bağımsız bölümler" g={g}>
@@ -341,12 +332,14 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
             <tr>
               <th>Eski BB</th>
               <th>Eski konum</th>
-              <th className="r">Eski brüt</th>
+              <th className="r">Eski net</th>
               <th>Yeni BB</th>
               <th>Yeni konum</th>
               <th className="r">Yeni net</th>
+              <th className="r">Değişim</th>
               {satisVar && <th className="r">Alınan net</th>}
               {satisVar && <th className="r">Bedel TL</th>}
+              {tipVar && <th className="r">Tip farkı TL</th>}
               {ser && <th className="r">Şerefiye TL</th>}
             </tr>
           </thead>
@@ -357,14 +350,16 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
                 <td>
                   {katAd(e.eski.kat)} · {e.eski.kullanim === "dukkan" ? "dükkân" : cepheAd(e.eski.cephe)}
                 </td>
-                <td className="r">{fmt(e.eski.brut)}</td>
+                <td className="r">{fmt(e.eskiNet)}{e.eskiNetTahmin ? "*" : ""}</td>
                 <td>{e.yeni.no}</td>
                 <td>
                   {katAd(e.yeni.kat)} · {e.yeni.tip === "dukkan" ? "dükkân" : cepheAd(e.yeni.cephe)}
                 </td>
                 <td className="r">{fmt(e.yeni.alan.net)}</td>
+                <td className="r">{degisimYaz(e.degisim)}</td>
                 {satisVar && <td className="r">{e.alinan.net ? fmt(e.alinan.net) : "—"}</td>}
                 {satisVar && <td className="r">{e.bedel ? Math.round(e.bedel).toLocaleString("tr-TR") : "—"}</td>}
+                {tipVar && <td className="r">{Math.abs(e.tipBedel) > 1 ? isaretli(e.tipBedel) : "—"}</td>}
                 {ser && (
                   <td className="r">
                     {e.serefiyeFarki === undefined ? "—" : `${e.serefiyeFarki > 0 ? "+" : ""}${Math.round(e.serefiyeFarki).toLocaleString("tr-TR")}`}
@@ -374,14 +369,22 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
             ))}
             {satisVar && (
               <tr className="t">
-                <td colSpan={6}>Toplam satın alınan</td>
+                <td colSpan={7}>Toplam satın alınan</td>
                 <td className="r">{fmt(s.toplamAlinan.net)}</td>
                 <td className="r">{Math.round(s.toplamBedel).toLocaleString("tr-TR")}</td>
+                {tipVar && <td></td>}
                 {ser && <td></td>}
               </tr>
             )}
           </tbody>
         </table>
+        {s.eslesmeler.some((e) => e.eskiNetTahmin) && <p className="soluk">* Eski net alan, brütten tahmin edilmiştir; onaylı proje ya da röleveyle kesinleşir.</p>}
+        {tipVar && (
+          <p className="soluk">
+            Tip farkı: benzer büyüklükteki daireler ortak tiplerde toplanmıştır. + işaretli malik farkı öder, − işaretli malik alır; toplamı sıfırdır. Birim fiyat{" "}
+            {tl(g.paylasim.m2FiyatNet ?? 0)}/net m².
+          </p>
+        )}
         {ser && (
           <p className="soluk">
             Şerefiye: + işaretli malik farkı öder, − işaretli malik alır; toplamı sıfırdır. Konum katsayısı = kat × cephe; zemin daire {fmt(ser.zemin)}, 1. kattan
@@ -390,12 +393,8 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
         )}
       </Sayfa>
 
-      <Sayfa no={7} baslik="Kaba kat şemaları" g={g}>
-        <h5 style={{ marginTop: 0 }}>Zemin kat</h5>
-        <ZeminSema s={s} />
-        <h5>Normal kat</h5>
-        <NormalSema g={g} s={s} />
-        <p className="soluk">Ölçeksiz yerleşim şemasıdır. Kesin plan aplikasyon krokisi ve çekme mesafeleriyle mimari projede belirlenir.</p>
+      <Sayfa no={7} baslik="Yeni binanın kat planları" g={g}>
+        <KatPlanlari g={g} s={s} enCok={6} />
       </Sayfa>
 
       <Sayfa no={8} baslik="Ekler" g={g}>
@@ -439,134 +438,4 @@ function katAraligi(l: readonly YeniBolum[]): string {
   if (katlar.length === 1) return katlar[0] === 0 ? "zemin" : `${katlar[0]}. kat`;
   if (katlar[0] === 0) return `zemin ve ${ad(katlar[1])}–${ad(katlar.at(-1)!)} kat`;
   return `${ad(katlar[0])}–${ad(katlar.at(-1)!)} kat`;
-}
-
-function Kesit({ g, s }: { g: TeklifGirdisi; s: TeklifSonucu }) {
-  const enUst = s.malikKatSayisi + s.muteahhitKatSayisi;
-  const u = (b: YeniBolum) => (
-    <div key={b.no} className={`u ${b.sahip === "malik" ? "M" : "T"}`}>
-      <b>
-        BB {b.no}
-        {b.tip === "dukkan" ? " · dükkân" : b.tip === "dubleks" ? " · dubleks" : ` · ${cepheAd(b.cephe)}`}
-      </b>
-      {fmt(b.alan.net)} N
-    </div>
-  );
-  const rows: React.ReactNode[] = [];
-  const cati = s.katlar.find((k) => k.ad === "Çatı");
-  if (cati) {
-    rows.push(
-      <div className="row" key="cati">
-        <div className="units">
-          {Array.from({ length: s.yeniBolumler.filter((b) => b.tip === "dubleks").length }, (_, i) => (
-            <div key={i} className="u T">
-              <b>Dubleks üst</b>
-              {fmt(g.kurgu.catiAlani)} E
-            </div>
-          ))}
-        </div>
-        <span className="lab">Çatı</span>
-      </div>,
-    );
-  }
-  for (let kat = enUst; kat >= 1; kat--) {
-    rows.push(
-      <div className="row" key={kat}>
-        <div className="units">{s.yeniBolumler.filter((b) => b.kat === kat).map(u)}</div>
-        <span className="lab">{kat}. kat</span>
-      </div>,
-    );
-  }
-  const zemin = s.yeniBolumler.filter((b) => b.kat === 0);
-  const dukkan = zemin.filter((b) => b.tip === "dukkan" && b.sahip === "malik");
-  const diger = zemin.filter((b) => !(b.tip === "dukkan" && b.sahip === "malik"));
-  rows.push(
-    <div className="row" key="z">
-      <div className="units">
-        {dukkan.map(u)}
-        <div className="u C">
-          <b>Giriş</b>
-        </div>
-        {diger.map(u)}
-      </div>
-      <span className="lab">Zemin</span>
-    </div>,
-  );
-  return (
-    <div className="kesit">
-      {rows}
-      <div className="gr" />
-      <div className="row">
-        <div className="units">
-          <div className="u C">Otopark · sığınak · teknik hacim</div>
-        </div>
-        <span className="lab">Bodrum</span>
-      </div>
-    </div>
-  );
-}
-
-const OWN = ["#e3efe2", "#5d9a63"];
-const CON = ["#f6e1da", "#b9533f"];
-const COM = ["#ece8e1", "#a39a8b"];
-
-function Kutu({ x, y, w, h, c, t, t2 }: { x: number; y: number; w: number; h: number; c: string[]; t: string; t2?: string }) {
-  return (
-    <g>
-      <rect x={x} y={y} width={w} height={h} fill={c[0]} stroke={c[1]} strokeWidth="1.2" />
-      <text x={x + w / 2} y={y + h / 2 - (t2 ? 2 : -3)} fontSize="10" fontWeight="700" textAnchor="middle" fill="#1f1c19">
-        {t}
-      </text>
-      {t2 && (
-        <text x={x + w / 2} y={y + h / 2 + 11} fontSize="9" textAnchor="middle" fill="#6b6359">
-          {t2}
-        </text>
-      )}
-    </g>
-  );
-}
-
-function ZeminSema({ s }: { s: TeklifSonucu }) {
-  const zemin = s.yeniBolumler.filter((b) => b.kat === 0);
-  const on = zemin.filter((b) => b.tip === "dukkan");
-  const arka = zemin.filter((b) => b.tip !== "dukkan");
-  const w = 380 / Math.max(on.length, 1);
-  const aw = arka.length ? 245 / arka.length : 0;
-  return (
-    <svg viewBox="0 0 420 220">
-      <rect x="20" y="20" width="380" height="180" fill="none" stroke="#1f1c19" strokeWidth="2" />
-      <text x="210" y="13" fontSize="9" textAnchor="middle" fill="#6b6359">
-        yol cephesi
-      </text>
-      {on.map((b, i) => (
-        <Kutu key={b.no} x={20 + i * w} y={20} w={w} h={80} c={b.sahip === "malik" ? OWN : CON} t={b.sahip === "malik" ? "Dükkân" : "Müt. dükkânı"} t2={`${fmt(b.alan.net)} m² net`} />
-      ))}
-      {arka.map((b, i) => (
-        <Kutu key={b.no} x={20 + i * aw} y={100} w={aw} h={100} c={b.sahip === "malik" ? OWN : CON} t="Daire" t2={`${fmt(b.alan.net)} m² net`} />
-      ))}
-      <Kutu x={20 + 245} y={100} w={135} h={100} c={COM} t="Giriş ve çekirdek" t2="asansör, merdiven" />
-    </svg>
-  );
-}
-
-function NormalSema({ g, s }: { g: TeklifGirdisi; s: TeklifSonucu }) {
-  const n = g.kurgu.kattaDaire;
-  const sol = Math.ceil(n / 2);
-  const sag = n - sol;
-  const cw = 80;
-  const side = (380 - cw) / 2;
-  const net = `${fmt(s.malikDaire.net)} m² net`;
-  const kolon = (count: number, x: number, ad: string) =>
-    Array.from({ length: count }, (_, i) => {
-      const h = 180 / count;
-      return <Kutu key={ad + i} x={x} y={20 + i * h} w={side} h={h} c={OWN} t={`${ad} daire`} t2={net} />;
-    });
-  return (
-    <svg viewBox="0 0 420 220">
-      <rect x="20" y="20" width="380" height="180" fill="none" stroke="#1f1c19" strokeWidth="2" />
-      {kolon(sol, 20, "Ön")}
-      {kolon(sag, 20 + side + cw, "Arka")}
-      <Kutu x={20 + side} y={20} w={cw} h={180} c={COM} t="Çekirdek" t2="asansör, merdiven" />
-    </svg>
-  );
 }

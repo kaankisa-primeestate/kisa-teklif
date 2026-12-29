@@ -17,7 +17,7 @@ export function bugun(): string {
 /**
  * Yeni teklifin başlangıç hâli. Projeye özgü her alan boştur (sayılar NaN).
  * Yalnızca yöntemin varsayılanları doludur: brüt/emsal 1,30, net/brüt 0,80,
- * dubleks çatı katı 30 m², giriş holü ve merdiven kulesi 12’şer m² emsal, hisse 1, terk 0.
+ * diğer giderler %15, hedef kâr %20, küçülme sınırı %25, dubleks çatı katı 30 m², giriş holü ve merdiven kulesi 12’şer m² emsal, hisse 1, terk 0.
  */
 export function bosGirdi(): TeklifGirdisi {
   return {
@@ -27,7 +27,8 @@ export function bosGirdi(): TeklifGirdisi {
     parsel: { il: "", ilce: "", mahalle: "", sokak: "", pafta: "", ada: "", parsel: "", tapuAlani: NaN, hisse: 1, terk: 0, taks: NaN, kaks: NaN, yencok: NaN, nizam: "" },
     mevcut: [],
     kurgu: { kattaDaire: NaN, catiDubleks: true, catiAlani: 30, zeminArtaniDukkan: true, malikDukkanEmsal: NaN, girisEmsal: 12, kuleEmsal: 12 },
-    paylasim: { malikOrani: NaN, dagitim: "esit" },
+    paylasim: { malikOrani: NaN, dagitim: "eskiM2", tipleme: true, kuculmeSiniri: 0.25 },
+    maliyet: { digerOran: 0.15, hedefKar: 0.2 },
     katsayilar: { brutEmsal: 1.3, netBrut: 0.8 },
     ticari: { sureAy: NaN, kiraAylik: NaN, tasinma: NaN, teminatMektubu: NaN, ipotek: NaN, gecikme: "", yarisiBizden: false },
     firma: { unvan: "Kısa İnşaat", yetkili: "", telefon: "", adres: "" },
@@ -37,31 +38,17 @@ export function bosGirdi(): TeklifGirdisi {
 const sayi = (x: number | undefined) => x !== undefined && Number.isFinite(x) && x > 0;
 const metin = (x: string | undefined) => !!x && x.trim().length > 0;
 
-/** Teklif dosyası çıkmadan önce doldurulması gereken alanlar. */
-export function eksikler(g: TeklifGirdisi): string[] {
+/** 1. aşama: yapı hesabı için gereken alanlar */
+export function eksik1(g: TeklifGirdisi): string[] {
   const e: string[] = [];
   const p = g.parsel;
-  if (!metin(p.il)) e.push("İl");
   if (!metin(p.ilce)) e.push("İlçe");
-  if (!metin(p.mahalle)) e.push("Mahalle");
   if (!metin(p.ada)) e.push("Ada");
   if (!metin(p.parsel)) e.push("Parsel");
   if (!sayi(p.tapuAlani)) e.push("Tapu alanı");
   if (!sayi(p.taks)) e.push("TAKS");
   if (!sayi(p.kaks) && p.kaks !== 0) e.push("KAKS (planda yoksa 0 yazın)");
   if (!sayi(p.yencok)) e.push("Yençok");
-  if (!g.mevcut.some((b) => b.kullanim === "daire")) e.push("Mevcut bina listesi (en az bir daire)");
-  if (g.mevcut.some((b) => !(b.brut > 0))) e.push("Mevcut bölümlerin brüt m²'si");
-  if (!sayi(g.kurgu.kattaDaire)) e.push("Katta daire sayısı");
-  if (g.mevcut.some((b) => b.kullanim === "dukkan") && !sayi(g.kurgu.malikDukkanEmsal)) e.push("Malik dükkânı emsal alanı");
-  if (g.kurgu.catiDubleks && !sayi(g.kurgu.catiAlani)) e.push("Çatı katı emsal alanı");
-  if (!sayi(g.paylasim.malikOrani)) e.push("Malik oranı");
-  if (g.paylasim.hedefNet !== undefined && !sayi(g.paylasim.m2FiyatNet)) e.push("m² satış fiyatı (hedef net alan girildiği için)");
-  if (!sayi(g.ticari.sureAy)) e.push("İnşaat süresi");
-  if (!(Number.isFinite(g.ticari.kiraAylik) && g.ticari.kiraAylik >= 0)) e.push("Aylık kira");
-  if (!(Number.isFinite(g.ticari.tasinma) && g.ticari.tasinma >= 0)) e.push("Taşınma yardımı");
-  if (!sayi(g.ticari.teminatMektubu)) e.push("Teminat mektubu");
-  if (!metin(g.firma.unvan)) e.push("Firma unvanı");
   for (const [k, v] of Object.entries(g.kontrol ?? {})) {
     if (!v) continue;
     const ad = PARSEL_ADLARI[k as keyof Parsel] ?? k;
@@ -69,3 +56,42 @@ export function eksikler(g: TeklifGirdisi): string[] {
   }
   return e;
 }
+
+/** 2. aşama: mevcut bina */
+export function eksik2(g: TeklifGirdisi): string[] {
+  const e: string[] = [];
+  if (!g.mevcut.some((b) => b.kullanim === "daire")) e.push("Mevcut bina listesi (en az bir daire)");
+  const alansiz = g.mevcut.filter((b) => !(b.brut > 0) && !(b.net && b.net > 0));
+  if (alansiz.length) e.push(`Net ya da brüt m² (BB ${alansiz.map((b) => b.no).join(", ")})`);
+  const ters = g.mevcut.filter((b) => b.net && b.brut > 0 && b.net > b.brut);
+  if (ters.length) e.push(`Net alan brütten büyük (BB ${ters.map((b) => b.no).join(", ")})`);
+  const tekrar = g.mevcut.filter((b, i) => g.mevcut.findIndex((x) => x.no === b.no) !== i);
+  if (tekrar.length) e.push(`Aynı bölüm numarası iki kez girilmiş (BB ${[...new Set(tekrar.map((b) => b.no))].join(", ")})`);
+  if (g.mevcut.some((b) => !Number.isInteger(b.no) || !Number.isInteger(b.kat))) e.push("Bölüm numarası ve kat tam sayı olmalı");
+  return e;
+}
+
+/** 3. aşama: paylaşım ve yeni bina. Katta daire sayısı boşsa program önerir. */
+export function eksik3(g: TeklifGirdisi): string[] {
+  const e: string[] = [];
+  if (!(sayi(g.paylasim.malikOrani) && g.paylasim.malikOrani < 1)) e.push("Malik oranı (%0 ile %100 arası)");
+  if (g.kurgu.catiDubleks && !sayi(g.kurgu.catiAlani)) e.push("Çatı katı emsal alanı");
+  if ((sayi(g.paylasim.hedefNet) || sayi(g.paylasim.hedefEskiOran)) && !sayi(g.paylasim.m2FiyatNet)) e.push("m² satış fiyatı (m² satışı seçildiği için)");
+  return e;
+}
+
+/** Teklif dosyasına özgü alanlar */
+export function eksikDosya(g: TeklifGirdisi): string[] {
+  const e: string[] = [];
+  if (!metin(g.parsel.il)) e.push("İl");
+  if (!metin(g.parsel.mahalle)) e.push("Mahalle");
+  if (!sayi(g.ticari.sureAy)) e.push("İnşaat süresi");
+  if (!(Number.isFinite(g.ticari.kiraAylik) && g.ticari.kiraAylik >= 0)) e.push("Aylık kira");
+  if (!(Number.isFinite(g.ticari.tasinma) && g.ticari.tasinma >= 0)) e.push("Taşınma yardımı");
+  if (!sayi(g.ticari.teminatMektubu)) e.push("Teminat mektubu");
+  if (!metin(g.firma.unvan)) e.push("Firma unvanı");
+  return e;
+}
+
+/** Teklif dosyası çıkmadan önce doldurulması gereken bütün alanlar. */
+export const eksikler = (g: TeklifGirdisi) => [...eksik1(g), ...eksik2(g), ...eksik3(g), ...eksikDosya(g)];

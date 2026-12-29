@@ -1,73 +1,28 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { alternatifler, fmt, hesapla, mevcutUret } from "@/engine/hesap";
-import { bosGirdi, eksikler } from "@/engine/bos";
-import { imarHesabi } from "@/engine/hesap";
+import { alternatifler, eskiNetOf, fmt, hesapla, mevcutUret, onerilenKattaDaire, yapiHesabi } from "@/engine/hesap";
+import { bosGirdi, eksik1, eksik2, eksik3, eksikDosya } from "@/engine/bos";
 import type { ImarOkuma } from "@/engine/imarOku";
-import type { Dagitim, KontrolIsareti, MevcutBolum, Parsel, Serefiye, TeklifGirdisi } from "@/engine/types";
+import type { AlanKaynagi, Dagitim, MevcutBolum, Parsel, Serefiye, TeklifGirdisi } from "@/engine/types";
+import { Metin, Onay, Sayi, var_, type Kontrol } from "./Alanlar";
+import { AsamaBina, AsamaPaylasim, AsamaYapi, Bekliyor } from "./Asamalar";
 import ImarYukle from "./ImarYukle";
 import Alternatifler from "./Alternatifler";
 import TeklifDosyasi from "./TeklifDosyasi";
 
 const SEREFIYE: Serefiye = { acik: false, zemin: 0.9, katArtisi: 0.01, on: 1.05, arka: 0.95 };
 const ANAHTAR = "kisa-teklif:girdi:v2";
-const var_ = (x: number | undefined): x is number => x !== undefined && Number.isFinite(x);
+
+const ASAMALAR = [
+  ["İmar ve yapı", "İmar belgesinden net ve brüt alan"],
+  ["Mevcut bina", "Bağımsız bölümlerin dökümü"],
+  ["Paylaşım ve yeni bina", "Oran, dağılım şeması ve çizim"],
+  ["Teklif dosyası", "Şartlar ve PDF"],
+] as const;
+const ADIM = "kisa-teklif:adim";
 
 type Yol = (g: TeklifGirdisi) => TeklifGirdisi;
-
-type Kontrol = KontrolIsareti & { onayla: () => void };
-
-/** Belgeden okunamayan ya da emin olunamayan alanın altındaki uyarı satırı */
-function KontrolSatiri({ k }: { k?: Kontrol }) {
-  if (!k) return null;
-  return k.durum === "belirsiz" ? (
-    <span className="ks belirsiz">
-      ? Kontrol edin{k.adaylar && k.adaylar.length > 1 ? `: okumalar ${k.adaylar.join(" / ")}` : ": tek okumada bulundu"}
-      <button type="button" onClick={(e) => { e.preventDefault(); k.onayla(); }}>
-        Doğru
-      </button>
-    </span>
-  ) : (
-    <span className="ks okunamadi">✕ Belgeden okunamadı, elle girin</span>
-  );
-}
-
-function Sayi({ ad, deger, set, adim = "any", zorunlu, birim, kontrol }: { ad: string; deger: number | undefined; set: (v: number | undefined) => void; adim?: string; zorunlu?: boolean; birim?: string; kontrol?: Kontrol }) {
-  return (
-    <label className={`alan${kontrol ? ` k-${kontrol.durum}` : ""}`}>
-      <span>
-        {ad}
-        {zorunlu && <em> *</em>}
-        {birim && <small> ({birim})</small>}
-      </span>
-      <input type="number" step={adim} value={var_(deger) ? deger : ""} onChange={(e) => set(e.target.value === "" ? undefined : Number(e.target.value))} />
-      <KontrolSatiri k={kontrol} />
-    </label>
-  );
-}
-
-function Metin({ ad, deger, set, zorunlu, kontrol }: { ad: string; deger: string | undefined; set: (v: string) => void; zorunlu?: boolean; kontrol?: Kontrol }) {
-  return (
-    <label className={`alan${kontrol ? ` k-${kontrol.durum}` : ""}`}>
-      <span>
-        {ad}
-        {zorunlu && <em> *</em>}
-      </span>
-      <input type="text" value={deger ?? ""} onChange={(e) => set(e.target.value)} />
-      <KontrolSatiri k={kontrol} />
-    </label>
-  );
-}
-
-function Onay({ ad, deger, set }: { ad: string; deger: boolean; set: (v: boolean) => void }) {
-  return (
-    <label className="onay">
-      <input type="checkbox" checked={deger} onChange={(e) => set(e.target.checked)} />
-      {ad}
-    </label>
-  );
-}
 
 export default function Uygulama() {
   const [g, setG] = useState<TeklifGirdisi>(() => {
@@ -81,6 +36,21 @@ export default function Uygulama() {
   });
   const [uret, setUret] = useState({ zeminDukkan: NaN, dukkanBrut: NaN, zeminDaire: NaN, ustKat: NaN, kattaDaire: NaN, daireBrut: NaN });
   const [sifirla, setSifirla] = useState(false);
+  const [adim, setAdimHam] = useState(() => {
+    try {
+      const a = Number(sessionStorage.getItem(ADIM));
+      return a >= 0 && a <= 3 ? a : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const setAdim = (a: number) => {
+    setAdimHam(a);
+    window.scrollTo(0, 0);
+    try {
+      sessionStorage.setItem(ADIM, String(a));
+    } catch {}
+  };
 
   useEffect(() => {
     try {
@@ -88,10 +58,15 @@ export default function Uygulama() {
     } catch {}
   }, [g]);
 
-  const eksik = useMemo(() => eksikler(g), [g]);
-  const s = useMemo(() => (eksik.length ? null : hesapla(g)), [g, eksik]);
-  const secenekler = useMemo(() => (s ? alternatifler(g) : []), [g, s]);
-  const imar = imarHesabi(g.parsel);
+  const eksik = useMemo(() => [eksik1(g), eksik2(g), eksik3(g), eksikDosya(g)], [g]);
+  const hesapHazir = !eksik[0].length && !eksik[1].length && !eksik[2].length;
+  // Katta daire sayısı boşsa programın önerisi kullanılır
+  const oneri = useMemo(() => (hesapHazir ? onerilenKattaDaire(g) : undefined), [g, hesapHazir]);
+  const h = useMemo<TeklifGirdisi>(() => (oneri && !(g.kurgu.kattaDaire > 0) ? { ...g, kurgu: { ...g.kurgu, kattaDaire: oneri } } : g), [g, oneri]);
+  const s = useMemo(() => (hesapHazir ? hesapla(h) : null), [h, hesapHazir]);
+  // İşaretli alanlar onay beklerken de sayılar tamamsa yapı hesabı gösterilir
+  const yapi = useMemo(() => (eksik1({ ...g, kontrol: {} }).length ? null : yapiHesabi(g)), [g]);
+  const secenekler = useMemo(() => (s ? alternatifler(h) : []), [h, s]);
   const up = (f: Yol) => setG((x) => f(x));
   const isaretsiz = (kontrol: TeklifGirdisi["kontrol"], k: keyof Parsel) => {
     const yeni = { ...(kontrol ?? {}) };
@@ -125,29 +100,36 @@ export default function Uygulama() {
   const K = <K extends keyof TeklifGirdisi["kurgu"]>(k: K) => (v: TeklifGirdisi["kurgu"][K]) => up((x) => ({ ...x, kurgu: { ...x.kurgu, [k]: v } }));
   const Y = <K extends keyof TeklifGirdisi["paylasim"]>(k: K) => (v: TeklifGirdisi["paylasim"][K]) => up((x) => ({ ...x, paylasim: { ...x.paylasim, [k]: v } }));
   const T = <K extends keyof TeklifGirdisi["ticari"]>(k: K) => (v: TeklifGirdisi["ticari"][K]) => up((x) => ({ ...x, ticari: { ...x.ticari, [k]: v } }));
+  const L = (k: keyof NonNullable<TeklifGirdisi["maliyet"]>) => (v: number | undefined) => up((x) => ({ ...x, maliyet: { ...x.maliyet, [k]: v } }));
   const F = <K extends keyof TeklifGirdisi["firma"]>(k: K) => (v: TeklifGirdisi["firma"][K]) => up((x) => ({ ...x, firma: { ...x.firma, [k]: v } }));
   const C = <K extends keyof TeklifGirdisi["katsayilar"]>(k: K) => (v: TeklifGirdisi["katsayilar"][K]) => up((x) => ({ ...x, katsayilar: { ...x.katsayilar, [k]: v } }));
   const n = (v: number | undefined, d = NaN) => v ?? d;
   const sayi = (x: number) => (var_(x) ? x : 0);
+  const yuzde = (x: number | undefined) => (var_(x) ? Math.round(x * 1000) / 10 : undefined);
   const uretToplam = sayi(uret.zeminDukkan) + sayi(uret.zeminDaire) + sayi(uret.ustKat) * sayi(uret.kattaDaire);
   const uretHazir = uretToplam > 0 && (!sayi(uret.zeminDukkan) || sayi(uret.dukkanBrut) > 0) && sayi(uret.daireBrut) > 0 && (!sayi(uret.ustKat) || sayi(uret.kattaDaire) > 0);
   const bolum = (i: number, d: Partial<MevcutBolum>) => up((x) => ({ ...x, mevcut: x.mevcut.map((b, j) => (j === i ? { ...b, ...d } : b)) }));
   const ser = g.paylasim.serefiye;
   const hatalar = s ? s.uyarilar.filter((u) => u.seviye === "hata") : [];
 
+  const ileri = (a: number, ad: string) => (
+    <button onClick={() => setAdim(a)} disabled={eksik.slice(0, a).some((x) => x.length)}>
+      {ad}
+    </button>
+  );
+  const sonNo = g.mevcut.reduce((m, b) => Math.max(m, b.no || 0), 0);
+  const mutPay = var_(g.paylasim.malikOrani) ? 1 - g.paylasim.malikOrani : undefined;
+  const hedefTur = g.paylasim.hedefNet !== undefined ? "net" : g.paylasim.hedefEskiOran !== undefined ? "eski" : "yok";
+
   return (
-    <div className="duzen">
-      <aside className="form ekran">
-        <header>
-          <h1>Ön teklif</h1>
-          <p className="soluk">Bilgiler yalnızca bu tarayıcıda saklanır.</p>
+    <>
+      <header className="ust ekran">
+        <div className="ustsatir">
+          <h1>Kat karşılığı teklif</h1>
           <div className="dugmeler">
-            <button onClick={() => window.print()} disabled={!s || hatalar.length > 0}>
-              PDF olarak kaydet
-            </button>
             {sifirla ? (
               <>
-                <button className="tehlike" onClick={() => { setG(bosGirdi()); setSifirla(false); }}>
+                <button className="tehlike" onClick={() => { setG(bosGirdi()); setSifirla(false); setAdim(0); }}>
                   Evet, her şeyi sil
                 </button>
                 <button className="ikincil" onClick={() => setSifirla(false)}>
@@ -160,10 +142,23 @@ export default function Uygulama() {
               </button>
             )}
           </div>
-        </header>
+        </div>
+        <nav className="asamalar" aria-label="Aşamalar">
+          {ASAMALAR.map(([ad, alt], i) => (
+            <button key={ad} className={adim === i ? "secili" : ""} aria-current={adim === i ? "step" : undefined} onClick={() => setAdim(i)}>
+              <b>{i < 3 ? `${i + 1}. ${ad}` : ad}</b>
+              <small>{eksik[i].length ? `${eksik[i].length} eksik` : alt}</small>
+            </button>
+          ))}
+        </nav>
+      </header>
 
-        <fieldset>
-          <legend>1 · Parsel ve imar</legend>
+      <div className={adim === 1 ? "duzen genis" : "duzen"}>
+        <aside className="form ekran">
+          {adim === 0 && (
+            <>
+              <fieldset>
+                <legend>Parsel ve imar</legend>
           <ImarYukle parsel={g.parsel} uygula={imarAktar} />
           <div className="iki">
             <Metin ad="İl" deger={g.parsel.il} kontrol={kt("il")} set={P("il")} zorunlu />
@@ -187,21 +182,25 @@ export default function Uygulama() {
             <Sayi ad="Parsel derinliği" birim="m" deger={g.parsel.boy} set={P("boy")} />
             <Sayi ad="Eski ruhsat iskân alanı" birim="m²" deger={g.parsel.mevcutIskan} set={P("mevcutIskan")} />
           </div>
-          {var_(imar.tabanAlani) && var_(imar.emsalHakki) && (
-            <p className="sonuc">
-              Taban alanı {fmt(imar.tabanAlani)} m² · emsal hakkı {fmt(imar.emsalHakki)} m²
-              {s?.oturum && (
-                <>
-                  <br />
-                  Çekmelerden sonra {fmt(s.oturum.genislik)} × {fmt(s.oturum.derinlik)} m = {fmt(s.oturum.alan)} m² oturum (yan {fmt(s.oturum.yan)}, arka {fmt(s.oturum.arka)} m; dikdörtgen parsel kabulü)
-                </>
-              )}
-            </p>
+              </fieldset>
+              <fieldset>
+                <legend>Alan katsayıları</legend>
+                <p className="soluk">Ön çalışma kabulleri. Avan projede ölçülen değerler varsa onları yazın.</p>
+                <div className="iki">
+                  <Sayi ad="Brüt / emsal" deger={g.katsayilar.brutEmsal} set={(v) => C("brutEmsal")(n(v, 1.3))} />
+                  <Sayi ad="Net / brüt" deger={g.katsayilar.netBrut} set={(v) => C("netBrut")(n(v, 0.8))} />
+                  <Sayi ad="Giriş holü emsal" birim="m²" deger={g.kurgu.girisEmsal} set={K("girisEmsal")} />
+                  <Sayi ad="Merdiven kulesi emsal" birim="m²" deger={g.kurgu.kuleEmsal} set={K("kuleEmsal")} />
+                </div>
+              </fieldset>
+              {ileri(1, "2. aşamaya geç")}
+            </>
           )}
-        </fieldset>
 
-        <fieldset>
-          <legend>2 · Mevcut bina</legend>
+          {adim === 1 && (
+            <>
+              <fieldset>
+                <legend>Hızlı giriş</legend>
           <p className="soluk">Eşit daireli binayı hızlıca oluşturun, sonra tabloda düzeltin.</p>
           <div className="iki">
             <Sayi ad="Zemin dükkân" adim="1" deger={uret.zeminDukkan} set={(v) => setUret({ ...uret, zeminDukkan: n(v) })} />
@@ -223,94 +222,139 @@ export default function Uygulama() {
           >
             {uretHazir ? `Listeyi oluştur (${uretToplam} bölüm)` : "Listeyi oluştur"}
           </button>
-          {g.mevcut.length === 0 && <p className="soluk">Henüz bölüm yok. Yukarıdaki alanları doldurup listeyi oluşturun.</p>}
-          <div className="kaydir">
-            <table className="liste">
-              <thead>
-                <tr>
-                  <th>BB</th>
-                  <th>Kullanım</th>
-                  <th>Kat</th>
-                  <th>Cephe</th>
-                  <th>Brüt m²</th>
-                  <th>Net m²</th>
-                  <th>Arsa payı</th>
-                </tr>
-              </thead>
-              <tbody>
-                {g.mevcut.map((b, i) => (
-                  <tr key={b.no}>
-                    <td>{b.no}</td>
-                    <td>
-                      <select value={b.kullanim} onChange={(e) => bolum(i, { kullanim: e.target.value as MevcutBolum["kullanim"] })}>
-                        <option value="daire">Daire</option>
-                        <option value="dukkan">Dükkân</option>
-                      </select>
-                    </td>
-                    <td>
-                      <input type="number" step="1" value={b.kat} onChange={(e) => bolum(i, { kat: Number(e.target.value) })} />
-                    </td>
-                    <td>
-                      <select value={b.cephe} onChange={(e) => bolum(i, { cephe: e.target.value as MevcutBolum["cephe"] })}>
-                        <option value="on">Ön</option>
-                        <option value="arka">Arka</option>
-                      </select>
-                    </td>
-                    <td>
-                      <input type="number" step="any" value={b.brut} onChange={(e) => bolum(i, { brut: Number(e.target.value) })} />
-                    </td>
-                    <td>
-                      <input type="number" step="any" value={b.net ?? ""} onChange={(e) => bolum(i, { net: e.target.value === "" ? undefined : Number(e.target.value) })} />
-                    </td>
-                    <td>
-                      <input type="number" step="any" value={b.arsaPayi ?? ""} onChange={(e) => bolum(i, { arsaPayi: e.target.value === "" ? undefined : Number(e.target.value) })} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>3 · Yeni bina</legend>
-          <div className="iki">
-            <Sayi ad="Malik katında daire" adim="1" deger={g.kurgu.kattaDaire} set={(v) => K("kattaDaire")(v === undefined ? NaN : Math.max(1, Math.round(v)))} zorunlu />
-            <Sayi ad="Müteahhit katında daire" birim="boşsa aynı" adim="1" deger={g.kurgu.muteahhitKattaDaire} set={(v) => K("muteahhitKattaDaire")(v === undefined ? undefined : Math.max(1, Math.round(v)))} />
-            <Sayi ad="Giriş holü emsal" birim="m²" deger={g.kurgu.girisEmsal} set={K("girisEmsal")} />
-            <Sayi ad="Merdiven kulesi emsal" birim="m²" deger={g.kurgu.kuleEmsal} set={K("kuleEmsal")} />
-            <Sayi ad="Malik dükkânı emsal" birim="m²" deger={g.kurgu.malikDukkanEmsal} set={(v) => K("malikDukkanEmsal")(n(v))} />
-            <Sayi ad="Çatı katı emsal" birim="m²/daire" deger={g.kurgu.catiAlani} set={(v) => K("catiAlani")(n(v))} />
-            <Sayi ad="Brüt / emsal" deger={g.katsayilar.brutEmsal} set={(v) => C("brutEmsal")(n(v, 1.3))} />
-            <Sayi ad="Net / brüt" deger={g.katsayilar.netBrut} set={(v) => C("netBrut")(n(v, 0.8))} />
-          </div>
-          <Onay ad="En üst müteahhit katı çatı dubleksi olsun" deger={g.kurgu.catiDubleks} set={K("catiDubleks")} />
-          <Onay ad="Artan emsal önce zeminde kullanılsın" deger={g.kurgu.zeminArtaniDukkan} set={K("zeminArtaniDukkan")} />
-          <Onay ad="Zeminde ticaret mümkün (değilse artan alan daire olur)" deger={g.kurgu.zeminTicaret !== false} set={K("zeminTicaret")} />
-          {s && (
-            <p className="sonuc">
-              Ön tahmin: {s.gereksinim.otopark} araçlık otopark
-              {s.gereksinim.siginak > 0 && `, ${fmt(s.gereksinim.siginak, 0)} m² sığınak`}, yaklaşık {fmt(s.gereksinim.bodrumAlani, 0)} m² bodrum
-              {s.gereksinim.bodrumKat && ` (${s.gereksinim.bodrumKat} bodrum kat)`}
-            </p>
+              </fieldset>
+              <fieldset>
+                <legend>Bağımsız bölümler</legend>
+                <label className="alan">
+                  <span>Net alanların kaynağı</span>
+                  <select value={g.alanKaynagi ?? "beyan"} onChange={(e) => up((x) => ({ ...x, alanKaynagi: e.target.value as AlanKaynagi }))}>
+                    <option value="proje">Belediye arşivindeki onaylı proje</option>
+                    <option value="roleve">Yerinde ölçü (röleve)</option>
+                    <option value="beyan">Malik beyanı ya da tahmin</option>
+                  </select>
+                </label>
+                <p className="soluk">Net alan: duvarlar arası, balkon ve ruhsatsız kapatma hariç. Boş bırakılırsa brüt × {fmt(g.katsayilar.netBrut)} ile tahmin edilir. Kat: zemin 0, bodrum −1.</p>
+                <div className="kaydir uzun">
+                  <table className="liste">
+                    <thead>
+                      <tr>
+                        <th>BB</th>
+                        <th>Kullanım</th>
+                        <th>Kat</th>
+                        <th>Cephe</th>
+                        <th>Oda</th>
+                        <th>Brüt m²</th>
+                        <th>Net m²</th>
+                        <th>Arsa payı</th>
+                        <th>Ruhsatsız m²</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {g.mevcut.map((b, i) => (
+                        <tr key={i}>
+                          <td>
+                            <input aria-label="Bölüm no" type="number" step="1" value={var_(b.no) ? b.no : ""} onChange={(e) => bolum(i, { no: e.target.value === "" ? NaN : Number(e.target.value) })} />
+                          </td>
+                          <td>
+                            <select aria-label="Kullanım" value={b.kullanim} onChange={(e) => bolum(i, { kullanim: e.target.value as MevcutBolum["kullanim"] })}>
+                              <option value="daire">Daire</option>
+                              <option value="dukkan">Dükkân</option>
+                            </select>
+                          </td>
+                          <td>
+                            <input aria-label="Kat" type="number" step="1" value={var_(b.kat) ? b.kat : ""} onChange={(e) => bolum(i, { kat: e.target.value === "" ? NaN : Number(e.target.value) })} />
+                          </td>
+                          <td>
+                            <select aria-label="Cephe" value={b.cephe} onChange={(e) => bolum(i, { cephe: e.target.value as MevcutBolum["cephe"] })}>
+                              <option value="on">Ön</option>
+                              <option value="arka">Arka</option>
+                            </select>
+                          </td>
+                          <td>
+                            <input aria-label="Oda" type="text" value={b.oda ?? ""} onChange={(e) => bolum(i, { oda: e.target.value })} />
+                          </td>
+                          {(["brut", "net", "arsaPayi", "ruhsatsiz"] as const).map((k) => (
+                            <td key={k}>
+                              <input
+                                aria-label={{ brut: "Brüt m²", net: "Net m²", arsaPayi: "Arsa payı", ruhsatsiz: "Ruhsatsız m²" }[k]}
+                                type="number"
+                                step="any"
+                                value={var_(b[k]) && b[k] !== 0 ? b[k] : ""}
+                                onChange={(e) => bolum(i, { [k]: e.target.value === "" ? (k === "brut" ? 0 : undefined) : Number(e.target.value) })}
+                              />
+                            </td>
+                          ))}
+                          <td>
+                            <button className="ikincil kucuk" aria-label={`BB ${b.no} sil`} onClick={() => up((x) => ({ ...x, mevcut: x.mevcut.filter((_, j) => j !== i) }))}>
+                              Sil
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <button className="ikincil" onClick={() => up((x) => ({ ...x, mevcut: [...x.mevcut, { ...(x.mevcut.at(-1) ?? { kullanim: "daire", kat: 1, cephe: "on", brut: 0 }), no: sonNo + 1 }] }))}>
+                  Bölüm ekle
+                </button>
+              </fieldset>
+              {ileri(2, "3. aşamaya geç")}
+            </>
           )}
-        </fieldset>
 
-        <fieldset>
-          <legend>4 · Paylaşım</legend>
-          <div className="iki">
-            <Sayi ad="Malik oranı" birim="%" deger={Math.round(g.paylasim.malikOrani * 1000) / 10} set={(v) => Y("malikOrani")(n(v) / 100)} zorunlu />
-            <Sayi ad="Hedef daire net" birim="m²" deger={g.paylasim.hedefNet} set={Y("hedefNet")} />
-            <Sayi ad="m² satış fiyatı" birim="TL/net m²" adim="1000" deger={g.paylasim.m2FiyatNet} set={Y("m2FiyatNet")} />
-          </div>
-          <label className="alan">
-            <span>Daire malikleri arasında dağıtım</span>
-            <select value={g.paylasim.dagitim ?? "esit"} onChange={(e) => Y("dagitim")(e.target.value as Dagitim)}>
-              <option value="esit">Eşit</option>
-              <option value="eskiM2">Eski brüt m² oranında</option>
-              <option value="arsaPayi">Arsa payı oranında</option>
-            </select>
-          </label>
+          {adim === 2 && (
+            <>
+              <fieldset>
+                <legend>Paylaşım oranı</legend>
+                <div className="iki">
+                  <Sayi ad="Kat malikleri" birim="%" deger={yuzde(g.paylasim.malikOrani)} set={(v) => Y("malikOrani")(n(v) / 100)} zorunlu />
+                  <Sayi ad="Müteahhit" birim="%" deger={yuzde(mutPay)} set={(v) => Y("malikOrani")(1 - n(v) / 100)} />
+                </div>
+                <label className="alan">
+                  <span>Malikler arasında dağıtım</span>
+                  <select value={g.paylasim.dagitim ?? "esit"} onChange={(e) => Y("dagitim")(e.target.value as Dagitim)}>
+                    <option value="eskiM2">Eski net alan oranında (herkes aynı yüzdede)</option>
+                    <option value="arsaPayi">Arsa payı oranında</option>
+                    <option value="esit">Eşit</option>
+                  </select>
+                </label>
+                <Onay ad="Benzer daireleri en çok 3 tipte topla" deger={!!g.paylasim.tipleme} set={Y("tipleme")} />
+                <Sayi ad="Küçülme sınırı" birim="%, aşan daireler uyarılır" deger={yuzde(g.paylasim.kuculmeSiniri)} set={(v) => Y("kuculmeSiniri")(v === undefined ? undefined : v / 100)} />
+              </fieldset>
+              <fieldset>
+                <legend>Malike m² satışı</legend>
+                <label className="alan">
+                  <span>Malikin seçeneği</span>
+                  <select
+                    value={hedefTur}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      up((x) => ({ ...x, paylasim: { ...x.paylasim, hedefNet: v === "net" ? NaN : undefined, hedefEskiOran: v === "eski" ? 1 : undefined } }));
+                    }}
+                  >
+                    <option value="yok">Hakkı kadar alır, satış yok</option>
+                    <option value="eski">Eski alanına tamamlar</option>
+                    <option value="net">Belirli bir net alana çıkar</option>
+                  </select>
+                </label>
+                <div className="iki">
+                  {hedefTur === "eski" && <Sayi ad="Eski netin" birim="%" deger={yuzde(g.paylasim.hedefEskiOran)} set={(v) => Y("hedefEskiOran")(n(v) / 100)} />}
+                  {hedefTur === "net" && <Sayi ad="Hedef daire net" birim="m²" deger={g.paylasim.hedefNet} set={(v) => Y("hedefNet")(n(v))} />}
+                  <Sayi ad="m² satış fiyatı" birim="TL/net m²" adim="1000" deger={g.paylasim.m2FiyatNet} set={Y("m2FiyatNet")} zorunlu={hedefTur !== "yok"} />
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>Yeni bina</legend>
+                <div className="iki">
+                  <Sayi ad="Malik katında daire" birim={oneri ? `boşsa ${oneri}` : "boşsa önerilir"} adim="1" deger={g.kurgu.kattaDaire} set={(v) => K("kattaDaire")(v === undefined ? NaN : Math.max(1, Math.round(v)))} />
+                  <Sayi ad="Müteahhit katında daire" birim="boşsa aynı" adim="1" deger={g.kurgu.muteahhitKattaDaire} set={(v) => K("muteahhitKattaDaire")(v === undefined ? undefined : Math.max(1, Math.round(v)))} />
+                  <Sayi ad="Malik dükkânı emsal" birim="m², boşsa eski alanı" deger={g.kurgu.malikDukkanEmsal} set={(v) => K("malikDukkanEmsal")(n(v))} />
+                  <Sayi ad="Çatı katı emsal" birim="m²/daire" deger={g.kurgu.catiAlani} set={(v) => K("catiAlani")(n(v))} />
+                </div>
+                <Onay ad="En üst müteahhit katı çatı dubleksi olsun" deger={g.kurgu.catiDubleks} set={K("catiDubleks")} />
+                <Onay ad="Artan emsal önce zeminde kullanılsın" deger={g.kurgu.zeminArtaniDukkan} set={K("zeminArtaniDukkan")} />
+                <Onay ad="Zeminde ticaret mümkün (değilse artan alan daire olur)" deger={g.kurgu.zeminTicaret !== false} set={K("zeminTicaret")} />
           <Onay ad="Şerefiye farkını hesapla (kat ve cephe)" deger={!!ser?.acik} set={(v) => Y("serefiye")({ ...SEREFIYE, ...ser, acik: v })} />
           {ser?.acik && (
             <div className="iki">
@@ -321,72 +365,82 @@ export default function Uygulama() {
               <Sayi ad="Birim değer" birim="TL/net m², boşsa satış fiyatı" adim="1000" deger={ser.birimDeger} set={(v) => Y("serefiye")({ ...ser, birimDeger: v })} />
             </div>
           )}
-          {s && (
-            <p className="sonuc">
-              Malik dairesi {s.esitDaireler ? "" : "ort. "}
-              {fmt(s.malikDaire.net)} m² net · satış sonrası malik payı %{fmt(s.sonMalikOrani * 100)}
-            </p>
+              </fieldset>
+              <fieldset>
+                <legend>Oranın sınanması</legend>
+                <p className="soluk">Müteahhit tarafının hesabıdır, teklif dosyasına girmez.</p>
+                <div className="iki">
+                  <Sayi ad="İnşaat maliyeti" birim="TL/brüt m²" adim="1000" deger={g.maliyet?.brutM2} set={L("brutM2")} />
+                  <Sayi ad="Diğer giderler" birim="% maliyet" deger={yuzde(g.maliyet?.digerOran)} set={(v) => L("digerOran")(v === undefined ? undefined : v / 100)} />
+                  <Sayi ad="Konut satış" birim="TL/net m², boşsa m² satış fiyatı" adim="1000" deger={g.satis?.konutNet} set={(v) => up((x) => ({ ...x, satis: { ...x.satis, konutNet: v } }))} />
+                  <Sayi ad="Dükkân satış" birim="TL/net m², boşsa konutla aynı" adim="1000" deger={g.satis?.dukkanNet} set={(v) => up((x) => ({ ...x, satis: { ...x.satis, dukkanNet: v } }))} />
+                  <Sayi ad="İnşaat süresi" birim="ay" adim="1" deger={g.ticari.sureAy} set={(v) => T("sureAy")(n(v))} />
+                  <Sayi ad="Aylık kira" birim="TL/bölüm" adim="1000" deger={g.ticari.kiraAylik} set={(v) => T("kiraAylik")(n(v))} />
+                  <Sayi ad="Taşınma" birim="TL/bölüm" adim="1000" deger={g.ticari.tasinma} set={(v) => T("tasinma")(n(v))} />
+                  <Sayi ad="Hedef kâr" birim="% ciro" deger={yuzde(g.maliyet?.hedefKar)} set={(v) => L("hedefKar")(v === undefined ? undefined : v / 100)} />
+                </div>
+              </fieldset>
+              {ileri(3, "Teklif dosyasına geç")}
+            </>
           )}
-        </fieldset>
 
-        <fieldset>
-          <legend>5 · Ticari şartlar</legend>
-          <div className="iki">
-            <Sayi ad="İnşaat süresi" birim="ay" adim="1" deger={g.ticari.sureAy} set={(v) => T("sureAy")(n(v))} zorunlu />
-            <Sayi ad="Aylık kira" birim="TL" adim="1000" deger={g.ticari.kiraAylik} set={(v) => T("kiraAylik")(n(v))} zorunlu />
-            <Sayi ad="Taşınma" birim="TL" adim="1000" deger={g.ticari.tasinma} set={(v) => T("tasinma")(n(v))} zorunlu />
-            <Sayi ad="Teminat mektubu" birim="TL" adim="1000000" deger={g.ticari.teminatMektubu} set={(v) => T("teminatMektubu")(n(v))} zorunlu />
-            <Sayi ad="İpotek" birim="TL" adim="1000000" deger={g.ticari.ipotek} set={(v) => T("ipotek")(n(v))} />
-          </div>
-          <Metin ad="Gecikme cezası" deger={g.ticari.gecikme} set={T("gecikme")} />
-          <Onay ad="Yarısı Bizden kampanyasına başvurulacak" deger={g.ticari.yarisiBizden} set={T("yarisiBizden")} />
-        </fieldset>
+          {adim === 3 && (
+            <>
+              <button onClick={() => window.print()} disabled={!s || eksik[3].length > 0 || hatalar.length > 0}>
+                PDF olarak kaydet
+              </button>
+              <fieldset>
+                <legend>Şartlar</legend>
+                <div className="iki">
+                  <Sayi ad="İnşaat süresi" birim="ay" adim="1" deger={g.ticari.sureAy} set={(v) => T("sureAy")(n(v))} zorunlu />
+                  <Sayi ad="Aylık kira" birim="TL" adim="1000" deger={g.ticari.kiraAylik} set={(v) => T("kiraAylik")(n(v))} zorunlu />
+                  <Sayi ad="Taşınma" birim="TL" adim="1000" deger={g.ticari.tasinma} set={(v) => T("tasinma")(n(v))} zorunlu />
+                  <Sayi ad="Teminat mektubu" birim="TL" adim="1000000" deger={g.ticari.teminatMektubu} set={(v) => T("teminatMektubu")(n(v))} zorunlu />
+                  <Sayi ad="İpotek" birim="TL" adim="1000000" deger={g.ticari.ipotek} set={(v) => T("ipotek")(n(v))} />
+                </div>
+                <Metin ad="Gecikme cezası" deger={g.ticari.gecikme} set={T("gecikme")} />
+                <Onay ad="Yarısı Bizden kampanyasına başvurulacak" deger={g.ticari.yarisiBizden} set={T("yarisiBizden")} />
+              </fieldset>
+              <fieldset>
+                <legend>Firma</legend>
+                <div className="iki">
+                  <Metin ad="Unvan" deger={g.firma.unvan} set={F("unvan")} zorunlu />
+                  <Metin ad="Yetkili" deger={g.firma.yetkili} set={F("yetkili")} />
+                  <Metin ad="Telefon" deger={g.firma.telefon} set={F("telefon")} />
+                  <Metin ad="Teklif tarihi" deger={g.tarih} set={(v) => up((x) => ({ ...x, tarih: v }))} />
+                </div>
+              </fieldset>
+            </>
+          )}
+          <p className="soluk">Bilgiler yalnızca bu tarayıcıda saklanır.</p>
+        </aside>
 
-        <fieldset>
-          <legend>6 · Firma</legend>
-          <div className="iki">
-            <Metin ad="Unvan" deger={g.firma.unvan} set={F("unvan")} zorunlu />
-            <Metin ad="Yetkili" deger={g.firma.yetkili} set={F("yetkili")} />
-            <Metin ad="Telefon" deger={g.firma.telefon} set={F("telefon")} />
-            <Metin ad="Teklif tarihi" deger={g.tarih} set={(v) => up((x) => ({ ...x, tarih: v }))} />
-          </div>
-        </fieldset>
-      </aside>
-
-      <main className="onizleme">
-        {!s && (
-          <section className="bos ekran">
-            <h2>Teklif dosyası henüz hazır değil</h2>
-            <p>Soldaki formu doldurdukça eksikler azalır; hepsi tamamlanınca 8 sayfalık teklif dosyası burada oluşur.</p>
-            <h3>Eksik bilgiler ({eksik.length})</h3>
-            <ul>
-              {eksik.map((x) => (
-                <li key={x}>{x}</li>
+        <main className="onizleme">
+          {adim === 0 && <AsamaYapi g={g} y={yapi} eksik={eksik[0]} />}
+          {adim === 1 && <AsamaBina g={g} eksik={eksik[1]} net={(b) => eskiNetOf(b, g.katsayilar)} />}
+          {adim >= 2 && !s && <Bekliyor eksik={eksik} git={setAdim} adlar={ASAMALAR.map((a) => a[0])} son={3} />}
+          {adim === 2 && s && (
+            <AsamaPaylasim g={h} s={s}>
+              <Alternatifler
+                liste={secenekler}
+                varsayilan={g.satis?.konutNet || g.paylasim.m2FiyatNet}
+                sec={(a) => up((x) => ({ ...x, kurgu: { ...x.kurgu, kattaDaire: a.kattaDaire, muteahhitKattaDaire: a.muteahhitKattaDaire, catiDubleks: a.catiDubleks } }))}
+              />
+            </AsamaPaylasim>
+          )}
+          {adim === 3 && s && eksik[3].length > 0 && <Bekliyor eksik={eksik} git={setAdim} adlar={ASAMALAR.map((a) => a[0])} son={4} />}
+          {adim === 3 && s && hatalar.length > 0 && (
+            <ul className="uyarilar ekran">
+              {hatalar.map((u, i) => (
+                <li key={i} className="hata">
+                  {u.metin}
+                </li>
               ))}
             </ul>
-          </section>
-        )}
-        {s && s.uyarilar.length > 0 && (
-          <ul className="uyarilar ekran">
-            {s.uyarilar.map((u, i) => (
-              <li key={i} className={u.seviye}>
-                {u.metin}
-              </li>
-            ))}
-          </ul>
-        )}
-        {s && (
-          <Alternatifler
-            liste={secenekler}
-            konutNet={g.satis?.konutNet}
-            dukkanNet={g.satis?.dukkanNet}
-            varsayilan={g.paylasim.m2FiyatNet}
-            fiyat={(d) => up((x) => ({ ...x, satis: { ...x.satis, ...d } }))}
-            sec={(a) => up((x) => ({ ...x, kurgu: { ...x.kurgu, kattaDaire: a.kattaDaire, muteahhitKattaDaire: a.muteahhitKattaDaire, catiDubleks: a.catiDubleks } }))}
-          />
-        )}
-        {s && <TeklifDosyasi g={g} s={s} />}
-      </main>
-    </div>
+          )}
+          {adim === 3 && s && eksik[3].length === 0 && <TeklifDosyasi g={h} s={s} />}
+        </main>
+      </div>
+    </>
   );
 }
