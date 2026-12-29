@@ -1,0 +1,96 @@
+/* Teklif dosyası (A4) ve bina kesitleri. Ölçüler kapsayıcıya göre (cqw) verildiği için
+   aynı sayfa ekranda küçülür, PDF'te birebir basılır; bu yüzden Tailwind yerine burada durur. */
+:root {
+  --yazi: #0f172a;
+  --soluk: #64748b;
+  --cizgi: #e2e8f0;
+  --own: #ecfdf5; --own-l: #6ee7b7; --own-i: #065f46;
+  --con: #fff1f2; --con-l: #fda4af; --con-i: #9f1239;
+  --duk: #fffbeb; --duk-l: #fcd34d; --duk-i: #92400e;
+  --com: #f1f5f9; --com-l: #cbd5e1; --com-i: #475569;
+}
+.dosya { display: grid; gap: 24px; width: 100%; max-width: 820px; margin: 0 auto; }
+
+/* A4 sayfa: genişliğe göre ölçeklenir (cqw) */
+.a4 { container-type: inline-size; aspect-ratio: 210 / 297; background: #fff; color: var(--yazi); border: 1px solid var(--cizgi); border-radius: 12px; box-shadow: 0 1px 2px rgba(15,23,42,.05); padding: 7cqw 7cqw 5cqw; display: flex; flex-direction: column; font-size: 2.1cqw; line-height: 1.45; overflow: hidden; }
+.a4 .hd { display: flex; justify-content: space-between; align-items: center; border-bottom: .3cqw solid var(--yazi); padding-bottom: 1.6cqw; margin-bottom: 3cqw; }
+.a4 .hd img { height: 3.2cqw; width: auto; }
+.a4 .hd span { font-size: 1.7cqw; color: var(--soluk); }
+.a4 h4, .a4 h5 { font-weight: 700; }
+.a4 h4 { font-size: 3.6cqw; line-height: 1.15; margin: 0 0 2cqw; }
+.a4 h5 { font-size: 2.5cqw; margin: 2.4cqw 0 1.2cqw; }
+.a4 p { margin: 0 0 1.6cqw; }
+.a4 .soluk { font-size: 1.8cqw; margin-top: 2cqw; }
+.a4 .ft { margin-top: auto; display: flex; justify-content: space-between; border-top: .15cqw solid var(--cizgi); padding-top: 1.4cqw; font-size: 1.6cqw; color: var(--soluk); }
+.a4 table { width: 100%; border-collapse: collapse; font-size: 1.9cqw; }
+.a4 th, .a4 td { text-align: left; padding: .7cqw 1cqw; border-bottom: .15cqw solid var(--cizgi); }
+.a4 th { font-size: 1.55cqw; color: var(--soluk); font-weight: 600; }
+.a4 .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.a4 tr.t td { font-weight: 700; border-top: .3cqw solid var(--yazi); }
+.a4 tr.flag td { background: #fffbeb; }
+.a4 .tiny th, .a4 .tiny td { padding: .4cqw .8cqw; font-size: 1.55cqw; }
+.a4 .fig { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6cqw; margin: 1cqw 0 2cqw; }
+.a4 .fig div { border: .2cqw solid var(--cizgi); padding: 1.6cqw; border-radius: .6cqw; }
+.a4 .fig b { display: block; font-size: 3.2cqw; line-height: 1.1; }
+.a4 .fig small { font-size: 1.6cqw; }
+.a4 .fig .o { background: var(--own); border-color: var(--own-l); color: var(--own-i); }
+.a4 .fig .c { background: var(--con); border-color: var(--con-l); color: var(--con-i); }
+.a4 .planlar { display: grid; grid-template-columns: 1fr 1fr; gap: 2cqw; }
+.a4 .planlar figure { margin: 0; }
+.a4 .planlar figcaption { font-size: 1.8cqw; margin-bottom: .6cqw; }
+.a4 svg { width: 100%; height: auto; display: block; }
+.cover { justify-content: space-between; background: linear-gradient(#fff 0 62%, var(--com) 62%); }
+.cover-logo { width: 42cqw; height: auto; }
+.cover .sub { font-size: 3cqw; color: var(--soluk); }
+.cover .big { font-size: 6.4cqw; font-weight: 700; line-height: 1.05; margin: 0 0 2cqw; }
+.cover dl { display: grid; grid-template-columns: auto 1fr; gap: .8cqw 3cqw; font-size: 2.2cqw; margin: 0; }
+.cover dt { color: var(--soluk); }
+.cover dd { margin: 0; font-weight: 600; }
+.sign { display: flex; justify-content: space-between; margin-top: 3cqw; }
+.sign div { border-top: .15cqw solid var(--yazi); padding-top: 1cqw; width: 40%; font-size: 1.7cqw; color: var(--soluk); }
+
+.kesit { display: grid; gap: .35cqw; margin: 1cqw 4cqw; }
+.kesit .row { display: grid; grid-template-columns: 1fr 9cqw; gap: .35cqw; }
+.kesit .units { display: flex; gap: .35cqw; }
+.kesit .u { flex: 1 1 0; border: .2cqw solid; border-radius: .4cqw; padding: .4cqw .5cqw; font-size: 1.3cqw; line-height: 1.25; text-align: center; }
+.kesit .u b { display: block; font-size: 1.4cqw; }
+.kesit .lab { font-size: 1.4cqw; color: var(--soluk); align-self: center; padding-left: 1cqw; }
+.kesit .gr { border-top: .4cqw solid var(--yazi); margin: .3cqw 9cqw 0 0; }
+.M { background: var(--own); border-color: var(--own-l) !important; color: var(--own-i); }
+.T { background: var(--con); border-color: var(--con-l) !important; color: var(--con-i); }
+.D { background: var(--duk); border-color: var(--duk-l) !important; color: var(--duk-i); }
+.C { background: var(--com); border-color: var(--com-l) !important; color: var(--com-i); }
+.leg { display: flex; gap: 3cqw; font-size: 1.6cqw; margin-top: 1.5cqw; }
+.leg i { display: inline-block; width: 2cqw; height: 2cqw; border: .2cqw solid; vertical-align: -.4cqw; margin-right: .8cqw; }
+
+/* Ekrandaki kesit ve planlar: ölçüler piksel */
+.cizimkap .kesit { margin: 0; gap: 4px; }
+.cizimkap .kesit .row { grid-template-columns: minmax(0, 1fr) 72px; gap: 4px; }
+.cizimkap .kesit .units { gap: 4px; min-width: 0; }
+.cizimkap .kesit .u { border-width: 1px; border-radius: 6px; padding: 5px 6px; font-size: 12px; line-height: 1.35; min-width: 46px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; justify-content: center; }
+.cizimkap .kesit .u b { font-size: 12px; font-weight: 600; }
+.cizimkap .kesit .lab { font-size: 12px; padding-left: 8px; }
+.cizimkap .kesit .gr { border-top: 2px solid #94a3b8; margin: 3px 76px 3px 0; }
+.cizimkap .leg { font-size: 13px; gap: 8px 20px; margin-top: 16px; flex-wrap: wrap; color: var(--soluk); }
+.cizimkap .leg i { width: 12px; height: 12px; border-width: 1px; border-radius: 3px; vertical-align: -1px; margin-right: 8px; }
+.cizim svg { width: 100%; height: auto; display: block; }
+.cizim > svg { max-width: 520px; margin: 0 auto; }
+.cizim .planlar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 24px; }
+.cizim figcaption { font-size: 13px; margin-bottom: 8px; color: var(--soluk); }
+.cizim figcaption b { color: var(--yazi); font-weight: 600; }
+.cizim .soluk { font-size: 13px; color: var(--soluk); margin-top: 12px; }
+@media (max-width: 640px) {
+  .cizimkap .kesit .row { grid-template-columns: minmax(0, 1fr) 54px; }
+  .cizimkap .kesit .u, .cizimkap .kesit .u b { font-size: 11px; }
+  .cizimkap .kesit .u { padding: 4px 3px; }
+  .cizimkap .kesit .gr { margin-right: 58px; }
+  .cizimkap .kesit .lab { font-size: 11px; padding-left: 4px; }
+}
+
+@page { size: A4; margin: 0; }
+@media print {
+  body { background: #fff; }
+  .dosya { display: block; max-width: none; }
+  .a4 { width: 210mm; height: 297mm; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none; break-after: page; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .a4:last-child { break-after: auto; }
+}

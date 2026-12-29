@@ -1,9 +1,11 @@
 "use client";
 
+import { Check, LoaderCircle, TriangleAlert, Upload, X } from "lucide-react";
 import { useState } from "react";
 import { fmt } from "@/engine/hesap";
 import { birlestir, imarOku, type ImarOkuma } from "@/engine/imarOku";
 import type { Parsel } from "@/engine/types";
+import { Acilir, Dugme, Iskelet, Kart, Not, Rozet, Tablo, Uyarilar, cx } from "./ui";
 
 const AD: Record<string, string> = {
   il: "İl",
@@ -120,9 +122,12 @@ export default function ImarYukle({ parsel, uygula }: { parsel: Parsel; uygula: 
   const [sonuc, setSonuc] = useState<ImarOkuma | null>(null);
   const [metin, setMetin] = useState("");
   const [hata, setHata] = useState("");
+  const [dosyaAdi, setDosyaAdi] = useState("");
+  const [surukle, setSurukle] = useState(false);
 
   const sec = async (dosya: File | undefined) => {
     if (!dosya) return;
+    setDosyaAdi(dosya.name);
     setSonuc(null);
     setAktarildi(false);
     setHata("");
@@ -141,21 +146,55 @@ export default function ImarYukle({ parsel, uygula }: { parsel: Parsel; uygula: 
   const [aktarildi, setAktarildi] = useState(false);
   const belirsiz = sonuc ? sonuc.bulunan.filter((b) => b.guven === "belirsiz" && b.alan in sonuc.parsel).length : 0;
 
+  const formda = (v: unknown) => (v === undefined || (typeof v === "number" && !Number.isFinite(v)) || v === "" ? "—" : String(v));
+
   return (
-    <div className="imar">
-      <label className="dosyasec">
-        <span>İmar durumu belgesi yükle (PDF veya fotoğraf)</span>
-        <input type="file" accept="application/pdf,image/*" onChange={(e) => sec(e.target.files?.[0])} disabled={!!durum} />
+    <Kart baslik="İmar durumu belgesi" aciklama="Belge bu cihazda okunur, hiçbir sunucuya gönderilmez.">
+      <label
+        onDragOver={(e) => {
+          e.preventDefault();
+          setSurukle(true);
+        }}
+        onDragLeave={() => setSurukle(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setSurukle(false);
+          if (!durum) sec(e.dataTransfer.files[0]);
+        }}
+        className={cx(
+          "grid cursor-pointer justify-items-center gap-1 rounded-lg border border-dashed px-4 py-7 text-center transition-all has-focus-visible:border-ana has-focus-visible:ring-3 has-focus-visible:ring-ana/15",
+          surukle ? "border-ana bg-slate-100" : "border-slate-300 bg-slate-50 hover:border-slate-400 hover:bg-slate-100",
+          !!durum && "pointer-events-none opacity-60",
+        )}
+      >
+        <Upload className="mb-2 size-5 text-slate-500" aria-hidden />
+        <span className="text-sm font-medium break-all">{dosyaAdi || "PDF ya da fotoğraf seçin"}</span>
+        <span className="text-[13px] text-slate-500">{dosyaAdi ? "Başka belge seçmek için dokunun" : "veya dosyayı buraya sürükleyin"}</span>
+        <input type="file" className="sr-only" accept="application/pdf,image/*" onChange={(e) => sec(e.target.files?.[0])} disabled={!!durum} />
       </label>
-      <p className="soluk">Belge bu bilgisayarda okunur, hiçbir sunucuya gönderilmez.</p>
-      {durum && <p className="durum">{durum}…</p>}
-      {hata && <p className="hatamsg">{hata}</p>}
+
+      {durum && (
+        <div role="status" className="grid gap-3">
+          <p className="flex items-center gap-2 text-[13px] text-slate-600 tabular-nums">
+            <LoaderCircle className="size-4 animate-spin" aria-hidden />
+            {durum}
+          </p>
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="grid grid-cols-3 gap-3">
+              <Iskelet className="h-5" />
+              <Iskelet className="h-5" />
+              <Iskelet className="h-5" />
+            </div>
+          ))}
+        </div>
+      )}
+      {hata && <Uyarilar l={[{ seviye: "hata", metin: hata }]} />}
       {sonuc && (
-        <div className="okunan">
+        <>
           {sonuc.bulunan.length === 0 ? (
-            <p>Belgede tanınan bir değer bulunamadı.</p>
+            <Not>Belgede tanınan bir değer bulunamadı. Alanları aşağıdan elle doldurabilirsiniz.</Not>
           ) : (
-            <table className="liste">
+            <Tablo sik>
               <thead>
                 <tr>
                   <th>Alan</th>
@@ -165,70 +204,59 @@ export default function ImarYukle({ parsel, uygula }: { parsel: Parsel; uygula: 
                 </tr>
               </thead>
               <tbody>
-                {sonuc.bulunan.map((b, i) => {
-                  const simdi = parsel[b.alan as keyof Parsel];
-                  return (
-                    <tr key={i} title={b.kaynak}>
-                      <td>{AD[b.alan] ?? b.alan}</td>
-                      <td>
-                        <b>{goster(b.alan, b.deger)}</b>
-                      </td>
-                      <td>
-                        {b.guven === "belirsiz" ? (
-                          <span className="durumcip belirsiz" title={b.adaylar && b.adaylar.length > 1 ? `Okumalar: ${b.adaylar.map((a) => goster(b.alan, a)).join(" / ")}` : "Yalnızca bir okumada bulundu"}>
-                            ? Kontrol edin
-                          </span>
-                        ) : (
-                          <span className="durumcip kesin">✓ Okundu</span>
-                        )}
-                      </td>
-                      <td className="soluk">{simdi === undefined || (typeof simdi === "number" && !Number.isFinite(simdi)) || simdi === "" ? "—" : String(simdi)}</td>
-                    </tr>
-                  );
-                })}
+                {sonuc.bulunan.map((b, i) => (
+                  <tr key={i} title={b.kaynak}>
+                    <td className="text-slate-500">{AD[b.alan] ?? b.alan}</td>
+                    <td className="font-medium">{goster(b.alan, b.deger)}</td>
+                    <td>
+                      {b.guven === "belirsiz" ? (
+                        <Rozet tur="uyari" ikon={TriangleAlert} title={b.adaylar && b.adaylar.length > 1 ? `Okumalar: ${b.adaylar.map((a) => goster(b.alan, a)).join(" / ")}` : "Yalnızca bir okumada bulundu"}>
+                          Kontrol edin
+                        </Rozet>
+                      ) : (
+                        <Rozet tur="iyi" ikon={Check}>
+                          Okundu
+                        </Rozet>
+                      )}
+                    </td>
+                    <td className="text-slate-500">{formda(parsel[b.alan as keyof Parsel])}</td>
+                  </tr>
+                ))}
                 {sonuc.okunamayan.map((k) => (
                   <tr key={k}>
-                    <td>{AD[k] ?? k}</td>
+                    <td className="text-slate-500">{AD[k] ?? k}</td>
                     <td>—</td>
                     <td>
-                      <span className="durumcip okunamadi">✕ Okunamadı</span>
+                      <Rozet tur="hata" ikon={X}>
+                        Okunamadı
+                      </Rozet>
                     </td>
-                    <td className="soluk">{parsel[k] === undefined || (typeof parsel[k] === "number" && !Number.isFinite(parsel[k] as number)) || parsel[k] === "" ? "—" : String(parsel[k])}</td>
+                    <td className="text-slate-500">{formda(parsel[k])}</td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Tablo>
           )}
-          {sonuc.notlar.length > 0 && (
-            <ul className="notlar">
-              {sonuc.notlar.map((n) => (
-                <li key={n}>{n}</li>
-              ))}
-            </ul>
-          )}
-          <div className="dugmeler">
-            <button
-              onClick={() => {
-                uygula(sonuc);
-                setAktarildi(true);
-              }}
-              disabled={sonuc.bulunan.length === 0 || aktarildi}
-            >
-              {aktarildi ? "Forma aktarıldı" : "Değerleri forma aktar"}
-            </button>
-          </div>
+          <Uyarilar l={sonuc.notlar.map((metin) => ({ seviye: "uyari", metin }))} />
+          <Dugme
+            tur={aktarildi ? "ikincil" : "ana"}
+            ikon={aktarildi ? Check : undefined}
+            onClick={() => {
+              uygula(sonuc);
+              setAktarildi(true);
+            }}
+            disabled={sonuc.bulunan.length === 0 || aktarildi}
+          >
+            {aktarildi ? "Forma aktarıldı" : "Değerleri forma aktar"}
+          </Dugme>
           {(belirsiz > 0 || sonuc.okunamayan.length > 0) && (
-            <p className="soluk">
-              Turuncu ve kırmızı işaretli alanlar formda da işaretli kalır. Belgeden bakıp düzeltin ya da &ldquo;Doğru&rdquo; ile onaylayın; işaretler kalkmadan
-              teklif dosyası oluşmaz.
-            </p>
+            <Not>Emin olunamayan ve okunamayan alanlar formda da işaretli kalır. Belgeden bakıp düzeltin ya da “Doğru” ile onaylayın; işaretler kalkmadan teklif dosyası oluşmaz.</Not>
           )}
-          <details>
-            <summary>Okunan metin</summary>
-            <pre>{metin}</pre>
-          </details>
-        </div>
+          <Acilir baslik="Okunan metin">
+            <pre className="max-h-52 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs whitespace-pre-wrap text-slate-600">{metin}</pre>
+          </Acilir>
+        </>
       )}
-    </div>
+    </Kart>
   );
 }

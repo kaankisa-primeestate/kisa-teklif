@@ -2,11 +2,11 @@ import { fmt } from "@/engine/hesap";
 import { ORTAK_ADLARI, katOrtaklari } from "@/engine/bina";
 import type { BinaTarifi, MevcutBolum, Oturum, Parsel, TeklifGirdisi, TeklifSonucu, YeniBolum } from "@/engine/types";
 
-const OWN = ["#e3efe2", "#5d9a63"];
-const CON = ["#f6e1da", "#b9533f"];
-const COM = ["#ece8e1", "#a39a8b"];
-const YAZI = "#1f1c19";
-const SOLUK = "#6b6359";
+const OWN = ["#ecfdf5", "#34d399"];
+const CON = ["#fff1f2", "#fb7185"];
+const COM = ["#f1f5f9", "#94a3b8"];
+const YAZI = "#0f172a";
+const SOLUK = "#64748b";
 const cepheAd = (c: string) => (c === "on" ? "ön" : "arka");
 /** Çekirdeğin (merdiven, asansör, hol) kat planında kapladığı pay, çizim kabulü */
 const CEKIRDEK = 0.13;
@@ -69,7 +69,7 @@ function KatPlani({ on, arka, gen, der, etiket }: { on: Birim[]; arka: Birim[]; 
       <text x={200} y={y0 + cy + ch / 2 + 3} fontSize="8.5" textAnchor="middle" fill={YAZI}>
         merdiven
       </text>
-      <rect x={x0} y={y0} width={W} height={H} fill="none" stroke={YAZI} strokeWidth="2.2" />
+      <rect x={x0} y={y0} width={W} height={H} fill="none" stroke={YAZI} strokeWidth="1.8" />
       <text x={200} y={y0 + H + 14} fontSize="10" textAnchor="middle" fill={SOLUK}>
         {fmt(gen, 1)} m · yol cephesi
       </text>
@@ -154,8 +154,8 @@ export function Vaziyet({ p, oturum, taban }: { p: Parsel; oturum: Oturum; taban
   const H = boy * o;
   return (
     <svg viewBox={`0 0 400 ${H + 40}`} role="img" aria-label="Vaziyet şeması">
-      <rect x={x0} y={10} width={en * o} height={H} fill="#f1f4ea" stroke={YAZI} strokeWidth="1.6" />
-      <rect x={bx} y={by} width={oturum.genislik * o} height={oturum.derinlik * o} fill="#f3e9da" stroke="#a87c3c" strokeWidth="1.8" strokeDasharray="5 3" />
+      <rect x={x0} y={10} width={en * o} height={H} fill="#f8fafc" stroke={YAZI} strokeWidth="1.6" />
+      <rect x={bx} y={by} width={oturum.genislik * o} height={oturum.derinlik * o} fill="#e2e8f0" stroke="#475569" strokeWidth="1.8" strokeDasharray="5 3" />
       <text x={200} y={by + (oturum.derinlik * o) / 2 - 4} fontSize="11" fontWeight="700" textAnchor="middle" fill={YAZI}>
         {fmt(oturum.genislik, 1)} × {fmt(oturum.derinlik, 1)} m
       </text>

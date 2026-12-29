@@ -1,5 +1,6 @@
 import { fmt } from "@/engine/hesap";
 import type { Alternatif } from "@/engine/types";
+import { Dugme, Kart, Not, Rozet, Tablo } from "./ui";
 
 interface Props {
   liste: Alternatif[];
@@ -13,14 +14,11 @@ export default function Alternatifler({ liste, varsayilan, sec }: Props) {
   const fiyatVar = (varsayilan ?? 0) > 0;
   const enIyi = liste[0]?.deger ?? 0;
   return (
-    <section className="kart">
-      <h2>Müteahhit payı için alternatifler</h2>
-      <p className="soluk">Malik hakları hepsinde aynıdır. Bu tablo teklif dosyasına ve PDF’e girmez.</p>
-      {!fiyatVar && <p className="soluk">Sıralama için m² satış fiyatını girin.</p>}
-      {fiyatVar && liste.length === 0 && <p className="soluk">Bu paylaşımda imar sınırlarına uyan bir kurgu bulunamadı.</p>}
+    <Kart baslik="Müteahhit payı için alternatifler" aciklama="Malik hakları hepsinde aynıdır. Bu tablo teklif dosyasına ve PDF’e girmez.">
+      {!fiyatVar && <Not>Sıralama için m² satış fiyatını girin.</Not>}
+      {fiyatVar && liste.length === 0 && <Not>Bu paylaşımda imar sınırlarına uyan bir kurgu bulunamadı.</Not>}
       {fiyatVar && liste.length > 0 && (
-        <div className="kaydir">
-          <table className="liste">
+        <Tablo sik>
             <thead>
               <tr>
                 <th>Katta malik / müt.</th>
@@ -36,26 +34,25 @@ export default function Alternatifler({ liste, varsayilan, sec }: Props) {
             <tbody>
               {liste.slice(0, 8).concat(liste.slice(8).filter((a) => a.secili)).map((a) => (
                 <tr key={`${a.kattaDaire}-${a.muteahhitKattaDaire}-${a.catiDubleks}`} className={a.secili ? "secili" : undefined}>
-                  <td>
+                  <td className="whitespace-nowrap">
                     {a.kattaDaire} / {a.muteahhitKattaDaire}
                   </td>
-                  <td>{a.catiDubleks ? "var" : "yok"}</td>
-                  <td>
+                  <td className="whitespace-nowrap">{a.catiDubleks ? "var" : "yok"}</td>
+                  <td className="whitespace-nowrap">
                     {a.daireSayisi} × ort. {fmt(a.ortNet, 0)} m²
                   </td>
-                  <td>{a.dukkan ? `${fmt(a.dukkan, 0)} m²` : "—"}</td>
-                  <td>{a.yerlesmeyen ? `${fmt(a.yerlesmeyen, 0)} m²` : "—"}</td>
-                  <td>{a.cepheDegisen || "—"}</td>
-                  <td>
+                  <td className="whitespace-nowrap">{a.dukkan ? `${fmt(a.dukkan, 0)} m²` : "—"}</td>
+                  <td className="whitespace-nowrap">{a.yerlesmeyen ? `${fmt(a.yerlesmeyen, 0)} m²` : "—"}</td>
+                  <td className="whitespace-nowrap">{a.cepheDegisen || "—"}</td>
+                  <td className="whitespace-nowrap">
                     {fmt(a.deger / 1e6, 1)} mn TL{a.deger < enIyi - 1 ? ` (−%${fmt((1 - a.deger / enIyi) * 100, 1)})` : ""}
                   </td>
-                  <td>{a.secili ? "seçili" : <button className="ikincil" onClick={() => sec(a)}>Uygula</button>}</td>
+                  <td className="whitespace-nowrap">{a.secili ? <Rozet tur="notr">Seçili</Rozet> : <Dugme kucuk onClick={() => sec(a)}>Uygula</Dugme>}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+          </Tablo>
       )}
-    </section>
+    </Kart>
   );
 }

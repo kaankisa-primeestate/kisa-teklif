@@ -1,31 +1,22 @@
+import { ArrowRight, Building2, ClipboardList, FileSearch } from "lucide-react";
 import { useMemo } from "react";
 import { enYuksekMalikOrani, fizibilite, fmt, oranTablosu, tl } from "@/engine/hesap";
 import type { Alan, MevcutBolum, TeklifGirdisi, TeklifSonucu, Uyari, YapiHesabi } from "@/engine/types";
 import { binaOzeti } from "@/engine/bina";
 import { EskiKesit, KatPlanlari, Kesit, Lejant, Vaziyet, katAdi } from "./Cizimler";
 import { degisimYaz } from "./TeklifDosyasi";
+import { BosDurum, Dugme, Kart, Not, Rakamlar, Rozet, Tablo, Uyarilar } from "./ui";
 
 const eksi = (x: number, d = 1) => `${x < -0.05 ? "−" : ""}${fmt(Math.abs(x), d)}`;
 const mn = (x: number) => `${eksi(x / 1e6)} mn TL`;
 
-function Uyarilar({ l }: { l: Uyari[] }) {
-  if (!l.length) return null;
-  return (
-    <ul className="uyarilar">
-      {l.map((u, i) => (
-        <li key={i} className={u.seviye}>
-          {u.metin}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function Eksikler({ l }: { l: string[] }) {
   return (
-    <ul>
+    <ul className="flex flex-wrap gap-2">
       {l.map((x) => (
-        <li key={x}>{x}</li>
+        <li key={x} className="rounded-md bg-slate-100 px-2.5 py-1 text-[13px] text-slate-700">
+          {x}
+        </li>
       ))}
     </ul>
   );
@@ -34,19 +25,24 @@ function Eksikler({ l }: { l: string[] }) {
 /** Önceki aşamalar tamamlanmadan sonuç yerine neyin eksik olduğunu gösterir */
 export function Bekliyor({ eksik, adlar, git, son }: { eksik: string[][]; adlar: string[]; git: (i: number) => void; son: number }) {
   return (
-    <section className="kart bos ekran">
-      <h2>Sonuç için birkaç bilgi daha gerekli</h2>
-      {eksik.slice(0, son).map((l, i) =>
-        l.length ? (
-          <div key={i}>
-            <h3>
-              {adlar[i]} <button className="ikincil kucuk" onClick={() => git(i)}>Aşamaya git</button>
-            </h3>
-            <Eksikler l={l} />
-          </div>
-        ) : null,
-      )}
-    </section>
+    <BosDurum ikon={ClipboardList} baslik="Sonuç için birkaç bilgi daha gerekli" aciklama="Aşağıdaki alanlar dolunca sonuç burada kendiliğinden oluşur.">
+      <div className="grid gap-6">
+        {eksik.slice(0, son).map((l, i) =>
+          l.length ? (
+            <div key={i} className="grid gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-sm font-semibold">{adlar[i]}</h3>
+                <Dugme kucuk onClick={() => git(i)}>
+                  Aşamaya git
+                  <ArrowRight className="size-4" aria-hidden />
+                </Dugme>
+              </div>
+              <Eksikler l={l} />
+            </div>
+          ) : null,
+        )}
+      </div>
+    </BosDurum>
   );
 }
 
@@ -65,41 +61,25 @@ function AlanSatiri({ ad, a, kalin }: { ad: string; a: Alan; kalin?: boolean }) 
 export function AsamaYapi({ g, y, eksik }: { g: TeklifGirdisi; y: YapiHesabi | null; eksik: string[] }) {
   if (!y)
     return (
-      <section className="kart bos">
-        <h2>Yapı hesabı burada oluşacak</h2>
-        <p>İmar durumu PDF’ini yükleyin ya da alanları elle doldurun.</p>
-        <h3>Eksik bilgiler ({eksik.length})</h3>
+      <BosDurum ikon={FileSearch} baslik="Yapı hesabı burada oluşacak" aciklama="İmar durumu belgesini yükleyin ya da alanları elle doldurun. Aşağıdakiler tamamlanınca net ve brüt alan hesaplanır.">
         <Eksikler l={eksik} />
-      </section>
+      </BosDurum>
     );
   const p = g.parsel;
   const son = y.secenekler.at(-1);
   const goster = y.secenekler.filter((x) => (y.enAzKat ? x.kat >= y.enAzKat - 1 : x.kat > y.secenekler.length - 6));
   return (
     <>
-      {eksik.length > 0 && (
-        <ul className="uyarilar">
-          <li>Sonuçlar geçicidir. Onay bekleyenler: {eksik.join("; ")}</li>
-        </ul>
-      )}
-      <Uyarilar l={y.uyarilar} />
-      <section className="kart">
-        <h2>Bu parselde yapılabilecek bina</h2>
-        <div className="rakamlar">
-          <div>
-            <small>Toplam brüt</small>
-            <b>{fmt(y.toplam.brut, 0)} m²</b>
-          </div>
-          <div>
-            <small>Paylaşılabilir net</small>
-            <b>{fmt(y.paylasilan.net, 0)} m²</b>
-          </div>
-          <div>
-            <small>Kat (zemin dahil)</small>
-            <b>{y.enAzKat ? (y.enAzKat === y.enCokKat ? y.enAzKat : `${y.enAzKat}–${y.enCokKat}`) : "sığmıyor"}</b>
-          </div>
-        </div>
-        <table className="hesap">
+      <Uyarilar l={[...(eksik.length ? [{ seviye: "uyari" as const, metin: `Sonuçlar geçicidir. Onay bekleyenler: ${eksik.join("; ")}` }] : []), ...y.uyarilar]} />
+      <Kart baslik="Bu parselde yapılabilecek bina">
+        <Rakamlar
+          liste={[
+            ["Toplam brüt", fmt(y.toplam.brut, 0), "m²"],
+            ["Paylaşılabilir net", fmt(y.paylasilan.net, 0), "m²"],
+            ["Kat (zemin dahil)", y.enAzKat ? (y.enAzKat === y.enCokKat ? y.enAzKat : `${y.enAzKat}–${y.enCokKat}`) : "sığmıyor"],
+          ]}
+        />
+        <Tablo>
           <tbody>
             <tr>
               <td>
@@ -117,9 +97,8 @@ export function AsamaYapi({ g, y, eksik }: { g: TeklifGirdisi; y: YapiHesabi | n
               <td className="r">{fmt(y.toplam.emsal)} m²</td>
             </tr>
           </tbody>
-        </table>
-        <div className="kaydir serbest">
-          <table className="hesap">
+        </Tablo>
+        <Tablo>
             <thead>
               <tr>
                 <th></th>
@@ -133,30 +112,25 @@ export function AsamaYapi({ g, y, eksik }: { g: TeklifGirdisi; y: YapiHesabi | n
               <AlanSatiri ad="Giriş holü ve merdiven kulesi" a={y.ortak} />
               <AlanSatiri ad="Malik ve müteahhit arasında paylaşılacak" a={y.paylasilan} kalin />
             </tbody>
-          </table>
-        </div>
-        <p className="soluk">
+          </Tablo>
+        <Not>
           Brüt = emsal × {fmt(g.katsayilar.brutEmsal)}, net = brüt × {fmt(g.katsayilar.netBrut)}. Elimizdeki gerçek projelerin oranlarıyla paylaşılacak net {fmt(y.netAralik[0], 0)}–
           {fmt(y.netAralik[1], 0)} m² arasında kalır. Bodrum bu alanların dışındadır; daire sayısı belli olunca 3. aşamada hesaplanır.
-        </p>
-      </section>
+        </Not>
+      </Kart>
 
       {y.eskiHak && (
-        <section className="kart">
-          <h2>Eski ruhsat hakkıyla karşılaştırma</h2>
+        <Kart baslik="Eski ruhsat hakkıyla karşılaştırma">
           <p>
             Eski binanın iskânlı alanı {fmt(y.eskiHak.brut, 0)} m² brüt, yeni plan {fmt(y.toplam.brut, 0)} m² brüt veriyor.{" "}
             {y.eskiHak.avantajli ? "Eski hak daha büyük: riskli yapı plan notuyla yapım imkânını belediyeye sorun." : "Yeni plan hakkı daha avantajlı."}
           </p>
-          <p className="soluk">Program hesabı yeni plan hakkıyla yapar.</p>
-        </section>
+          <Not>Program hesabı yeni plan hakkıyla yapar.</Not>
+        </Kart>
       )}
 
-      <section className="kart">
-        <h2>Kat sayısına göre kat alanı</h2>
-        <p className="soluk">Emsalin tamamını kullanmak için her katta gereken alan ve o kat sayısında izin verilen en büyük kat.</p>
-        <div className="kaydir serbest">
-          <table className="hesap">
+      <Kart baslik="Kat sayısına göre kat alanı" aciklama="Emsalin tamamını kullanmak için her katta gereken alan ve o kat sayısında izin verilen en büyük kat.">
+        <Tablo>
             <thead>
               <tr>
                 <th>Kat</th>
@@ -173,20 +147,18 @@ export function AsamaYapi({ g, y, eksik }: { g: TeklifGirdisi; y: YapiHesabi | n
                   <td className="r">{fmt(x.gereken.brut, 1)}</td>
                   <td className="r">{fmt(x.gereken.net, 1)}</td>
                   <td className="r">{fmt(x.enCokBrut, 1)}</td>
-                  <td>{x.sigar ? "sığar" : x.oturum && x.oturum.genislik < 6 ? "bina çok dar" : "sığmaz"}</td>
+                  <td>{x.sigar ? <Rozet tur="iyi">Sığar</Rozet> : <Rozet tur="uyari">{x.oturum && x.oturum.genislik < 6 ? "Bina çok dar" : "Sığmaz"}</Rozet>}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
-      </section>
+          </Tablo>
+      </Kart>
 
       {son?.oturum && son.oturum.alan > 0 && (
-        <section className="kart cizim">
-          <h2>Vaziyet, {son.kat} kat için</h2>
+        <Kart className="cizim" baslik={`Vaziyet, ${son.kat} kat için`}>
           <Vaziyet p={p} oturum={son.oturum} taban={y.tabanAlani} />
-          <p className="soluk">Bahçeler kat sayısıyla büyür. Parsel dikdörtgen kabul edildi; kesin ölçü istikamet rölevesiyle belirlenir.</p>
-        </section>
+          <Not>Bahçeler kat sayısıyla büyür. Parsel dikdörtgen kabul edildi; kesin ölçü istikamet rölevesiyle belirlenir.</Not>
+        </Kart>
       )}
     </>
   );
@@ -197,10 +169,7 @@ export function AsamaBina({ g, eksik, net }: { g: TeklifGirdisi; eksik: string[]
   const m = g.mevcut;
   if (!m.length && !g.bina)
     return (
-      <section className="kart bos">
-        <h2>Mevcut binanın dökümü burada oluşacak</h2>
-        <p>Soldan binaya en yakın tipi seçin; giriş katını, üst katları ve varsa bodrumu ayrı ayrı düzeltin.</p>
-      </section>
+      <BosDurum ikon={Building2} baslik="Mevcut binanın kesiti burada oluşacak" aciklama="Binaya en yakın tipi seçin; giriş katını, üst katları ve varsa bodrumu ayrı ayrı düzeltin." />
     );
   const daire = m.filter((b) => b.kullanim === "daire");
   const dukkan = m.filter((b) => b.kullanim === "dukkan");
@@ -221,42 +190,21 @@ export function AsamaBina({ g, eksik, net }: { g: TeklifGirdisi; eksik: string[]
   const ruhsatsiz = top(m, (b) => b.ruhsatsiz ?? 0);
   return (
     <>
-      {eksik.length > 0 && (
-        <ul className="uyarilar">
-          {eksik.map((x) => (
-            <li key={x} className="hata">
-              {x}
-            </li>
-          ))}
-        </ul>
-      )}
-      <Uyarilar l={u} />
-      <section className="kart">
-        <h2>Mevcut bina</h2>
-        {g.bina && <p>{binaOzeti(g.bina)}</p>}
-        <div className="rakamlar">
-          <div>
-            <small>Daire</small>
-            <b>{daire.length}</b>
-          </div>
-          <div>
-            <small>Dükkân</small>
-            <b>{dukkan.length}</b>
-          </div>
-          <div>
-            <small>Toplam net</small>
-            <b>{fmt(top(m, net), 0)} m²</b>
-          </div>
-          <div>
-            <small>Ortalama daire net</small>
-            <b>{daire.length ? fmt(top(daire, net) / daire.length, 1) : "—"} m²</b>
-          </div>
-        </div>
-        {ruhsatsiz > 0 && <p className="soluk">Ruhsatsız {fmt(ruhsatsiz)} m² hesaba katılmadı.</p>}
+      <Uyarilar l={[...eksik.map((metin) => ({ seviye: "hata" as const, metin: `Eksik: ${metin}` })), ...u]} />
+      <Kart baslik="Mevcut bina" aciklama={g.bina && binaOzeti(g.bina)}>
+        <Rakamlar
+          liste={[
+            ["Daire", daire.length],
+            ["Dükkân", dukkan.length],
+            ["Toplam net", fmt(top(m, net), 0), "m²"],
+            ["Ortalama daire net", daire.length ? fmt(top(daire, net) / daire.length, 1) : "—", "m²"],
+          ]}
+        />
+        {ruhsatsiz > 0 && <Not>Ruhsatsız {fmt(ruhsatsiz)} m² hesaba katılmadı.</Not>}
         <div className="cizimkap">
           <EskiKesit mevcut={m} bina={g.bina} net={net} />
         </div>
-      </section>
+      </Kart>
     </>
   );
 }
@@ -283,67 +231,62 @@ export function AsamaPaylasim({ g, s, children }: { g: TeklifGirdisi; s: TeklifS
   return (
     <>
       <Uyarilar l={s.uyarilar} />
-      <section className="kart">
-        <h2>Net alan paylaşımı</h2>
-        <div className="pay" role="img" aria-label={`Malikler yüzde ${fmt(pay * 100, 1)}, müteahhit yüzde ${fmt(100 - pay * 100, 1)}`}>
-          <div className="M" style={{ flexGrow: Math.max(pay, 0.01) }}>
-            <small>Kat malikleri</small>
-            <b>{fmt(malikNet, 0)} m² net</b>%{fmt(pay * 100, 1)}
+      <Kart baslik="Net alan paylaşımı">
+        <div className="grid gap-3">
+          <div className="flex h-2.5 gap-1" role="img" aria-label={`Malikler yüzde ${fmt(pay * 100, 1)}, müteahhit yüzde ${fmt(100 - pay * 100, 1)}`}>
+            <span className="rounded-full bg-emerald-400" style={{ flexGrow: Math.max(pay, 0.01) }} />
+            <span className="rounded-full bg-rose-300" style={{ flexGrow: Math.max(1 - pay, 0.01) }} />
           </div>
-          <div className="T" style={{ flexGrow: Math.max(1 - pay, 0.01) }}>
-            <small>Müteahhit</small>
-            <b>{fmt(mutNet, 0)} m² net</b>%{fmt(100 - pay * 100, 1)}
+          <div className="grid grid-cols-2 gap-4">
+            {(
+              [
+                ["Kat malikleri", malikNet, pay, "bg-emerald-400"],
+                ["Müteahhit", mutNet, 1 - pay, "bg-rose-300"],
+              ] as const
+            ).map(([ad, net, oran, renk]) => (
+              <div key={ad}>
+                <p className="flex items-center gap-2 text-[13px] text-slate-500">
+                  <span className={`size-2 rounded-full ${renk}`} aria-hidden />
+                  {ad}
+                </p>
+                <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">%{fmt(oran * 100, 1)}</p>
+                <p className="mt-0.5 text-sm text-slate-500 tabular-nums">{fmt(net, 0)} m² net</p>
+              </div>
+            ))}
           </div>
         </div>
         {satis && (
-          <p className="soluk">
+          <Not>
             Anlaşma oranı %{fmt(g.paylasim.malikOrani * 100, 1)}. Malikler {fmt(s.toplamAlinan.net, 0)} m² neti {tl(s.toplamBedel)} karşılığında satın alınca pay yukarıdaki orana çıkıyor.
-          </p>
+          </Not>
         )}
-        <div className="rakamlar">
-          <div>
-            <small>Ortalama malik dairesi</small>
-            <b>{fmt(s.malikDaire.net, 1)} m² net</b>
-          </div>
-          <div>
-            <small>Dairelerde değişim</small>
-            <b>{degisimYaz(yeni / eski - 1)}</b>
-          </div>
-          <div>
-            <small>Yeni bina</small>
-            <b>
-              Zemin + {enUst}
-              {s.katlar.some((x) => x.ad === "Çatı") ? " + çatı" : ""}
-            </b>
-          </div>
-          <div>
-            <small>Bağımsız bölüm</small>
-            <b>{s.yeniBolumler.length}</b>
-          </div>
-        </div>
-        <p className="soluk">
+        <Rakamlar
+          liste={[
+            ["Ortalama malik dairesi", fmt(s.malikDaire.net, 1), "m² net"],
+            ["Dairelerde değişim", degisimYaz(yeni / eski - 1)],
+            ["Yeni bina", <>Zemin + {enUst} {s.katlar.some((x) => x.ad === "Çatı") ? " + çatı" : ""}</>],
+            ["Bağımsız bölüm", s.yeniBolumler.length],
+          ]}
+        />
+        <Not>
           Bodrum ön tahmini: {s.gereksinim.otopark} araçlık otopark{s.gereksinim.siginak > 0 ? `, ${fmt(s.gereksinim.siginak, 0)} m² sığınak` : ""}, yaklaşık{" "}
           {fmt(s.gereksinim.bodrumAlani, 0)} m²{s.gereksinim.bodrumKat ? `, ${s.gereksinim.bodrumKat} bodrum kat` : ""}.
-        </p>
-      </section>
+        </Not>
+      </Kart>
 
-      <section className="kart">
-        <h2>Dağılım şeması</h2>
+      <Kart baslik="Dağılım şeması">
         <div className="cizimkap">
           <Kesit g={g} s={s} eskiler />
           <Lejant />
         </div>
-      </section>
+      </Kart>
 
-      <section className="kart cizim">
-        <h2>Yeni binanın kat planları</h2>
+      <Kart className="cizim" baslik="Yeni binanın kat planları">
         <KatPlanlari g={g} s={s} />
-      </section>
+      </Kart>
 
-      <section className="kart">
-        <h2>Her bölüm neye dönüşüyor</h2>
-        <div className="kaydir serbest">
-          <table className="hesap">
+      <Kart baslik="Her bölüm neye dönüşüyor">
+        <Tablo>
             <thead>
               <tr>
                 <th>Eski bölüm</th>
@@ -386,15 +329,13 @@ export function AsamaPaylasim({ g, s, children }: { g: TeklifGirdisi; s: TeklifS
                 );
               })}
             </tbody>
-          </table>
-        </div>
-        {s.eslesmeler.some((e) => e.eskiNetTahmin) && <p className="soluk">* Brütten tahmin.</p>}
-        {tip && <p className="soluk">Tip farkında + işaretli malik öder, − işaretli malik alır; toplamı sıfırdır.</p>}
-      </section>
+          </Tablo>
+        {s.eslesmeler.some((e) => e.eskiNetTahmin) && <Not>* Brütten tahmin.</Not>}
+        {tip && <Not>Tip farkında + işaretli malik öder, − işaretli malik alır; toplamı sıfırdır.</Not>}
+      </Kart>
 
-      <section className="kart">
-        <h2>Oranın sınanması</h2>
-        {!f && <p className="soluk">İnşaat maliyetini ve satış fiyatını girince müteahhidin kârı burada hesaplanır.</p>}
+      <Kart baslik="Oranın sınanması">
+        {!f && <Not>İnşaat maliyetini ve satış fiyatını girince müteahhidin kârı burada hesaplanır.</Not>}
         {f && (
           <>
             {enYuksek !== undefined ? (
@@ -404,8 +345,7 @@ export function AsamaPaylasim({ g, s, children }: { g: TeklifGirdisi; s: TeklifS
             ) : (
               var_(g.maliyet?.hedefKar) && <p>Bu fiyat ve maliyetle hedef kâra %40 ve üstü hiçbir malik payında ulaşılamıyor.</p>
             )}
-            <div className="kaydir serbest">
-              <table className="hesap">
+            <Tablo>
                 <thead>
                   <tr>
                     <th>Malik payı</th>
@@ -429,9 +369,8 @@ export function AsamaPaylasim({ g, s, children }: { g: TeklifGirdisi; s: TeklifS
                     </tr>
                   ))}
                 </tbody>
-              </table>
-            </div>
-            <table className="hesap">
+              </Tablo>
+            <Tablo>
               <tbody>
                 {(
                   [
@@ -455,11 +394,11 @@ export function AsamaPaylasim({ g, s, children }: { g: TeklifGirdisi; s: TeklifS
                   <td className="r">{mn(f.kar)}</td>
                 </tr>
               </tbody>
-            </table>
-            <p className="soluk">KDV, vergi ve konum farkı dahil değildir.</p>
+            </Tablo>
+            <Not>KDV, vergi ve konum farkı dahil değildir.</Not>
           </>
         )}
-      </section>
+      </Kart>
       {children}
     </>
   );
