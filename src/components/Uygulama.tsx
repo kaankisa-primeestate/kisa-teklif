@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { alternatifler, eskiNetOf, fmt, hesapla, mevcutUret, onerilenKattaDaire, yapiHesabi } from "@/engine/hesap";
+import { alternatifler, eskiNetOf, hesapla, onerilenKattaDaire, yapiHesabi } from "@/engine/hesap";
+import { listedenTarif, listeyiYenile } from "@/engine/bina";
 import { bosGirdi, eksik1, eksik2, eksik3, eksikDosya } from "@/engine/bos";
 import type { ImarOkuma } from "@/engine/imarOku";
 import type { AlanKaynagi, Dagitim, MevcutBolum, Parsel, Serefiye, TeklifGirdisi } from "@/engine/types";
 import { Metin, Onay, Sayi, var_, type Kontrol } from "./Alanlar";
 import { AsamaBina, AsamaPaylasim, AsamaYapi, Bekliyor } from "./Asamalar";
+import BinaTarif from "./BinaTarif";
 import ImarYukle from "./ImarYukle";
 import Alternatifler from "./Alternatifler";
 import TeklifDosyasi from "./TeklifDosyasi";
@@ -16,11 +18,13 @@ const ANAHTAR = "kisa-teklif:girdi:v2";
 
 const ASAMALAR = [
   ["İmar ve yapı", "İmar belgesinden net ve brüt alan"],
-  ["Mevcut bina", "Bağımsız bölümlerin dökümü"],
+  ["Mevcut bina", "Kat kat bölümler ve ortak yerler"],
   ["Paylaşım ve yeni bina", "Oran, dağılım şeması ve çizim"],
   ["Teklif dosyası", "Şartlar ve PDF"],
 ] as const;
 const ADIM = "kisa-teklif:adim";
+
+const elle = (b: MevcutBolum, k: keyof MevcutBolum) => (b.kaynak && b.elle?.includes(k) ? "elle" : undefined);
 
 type Yol = (g: TeklifGirdisi) => TeklifGirdisi;
 
@@ -30,11 +34,13 @@ export default function Uygulama() {
       localStorage.removeItem("kisa-teklif:girdi:v1"); // ilk sürümün örnek verisi
       const k = localStorage.getItem(ANAHTAR);
       // JSON'da NaN null olur; boş sayı alanlarını geri NaN yap
-      if (k) return JSON.parse(k, (_, v) => (v === null ? NaN : v)) as TeklifGirdisi;
+      if (k) {
+        const g = JSON.parse(k, (_, v) => (v === null ? NaN : v)) as TeklifGirdisi;
+        return !g.bina && g.mevcut.length ? { ...g, ...listedenTarif(g.mevcut) } : g;
+      }
     } catch {}
     return bosGirdi();
   });
-  const [uret, setUret] = useState({ zeminDukkan: NaN, dukkanBrut: NaN, zeminDaire: NaN, ustKat: NaN, kattaDaire: NaN, daireBrut: NaN });
   const [sifirla, setSifirla] = useState(false);
   const [adim, setAdimHam] = useState(() => {
     try {
@@ -104,11 +110,9 @@ export default function Uygulama() {
   const F = <K extends keyof TeklifGirdisi["firma"]>(k: K) => (v: TeklifGirdisi["firma"][K]) => up((x) => ({ ...x, firma: { ...x.firma, [k]: v } }));
   const C = <K extends keyof TeklifGirdisi["katsayilar"]>(k: K) => (v: TeklifGirdisi["katsayilar"][K]) => up((x) => ({ ...x, katsayilar: { ...x.katsayilar, [k]: v } }));
   const n = (v: number | undefined, d = NaN) => v ?? d;
-  const sayi = (x: number) => (var_(x) ? x : 0);
   const yuzde = (x: number | undefined) => (var_(x) ? Math.round(x * 1000) / 10 : undefined);
-  const uretToplam = sayi(uret.zeminDukkan) + sayi(uret.zeminDaire) + sayi(uret.ustKat) * sayi(uret.kattaDaire);
-  const uretHazir = uretToplam > 0 && (!sayi(uret.zeminDukkan) || sayi(uret.dukkanBrut) > 0) && sayi(uret.daireBrut) > 0 && (!sayi(uret.ustKat) || sayi(uret.kattaDaire) > 0);
-  const bolum = (i: number, d: Partial<MevcutBolum>) => up((x) => ({ ...x, mevcut: x.mevcut.map((b, j) => (j === i ? { ...b, ...d } : b)) }));
+  const bolum = (i: number, d: Partial<MevcutBolum>) =>
+    up((x) => ({ ...x, mevcut: x.mevcut.map((b, j) => (j === i ? { ...b, ...d, elle: [...new Set([...(b.elle ?? []), ...(Object.keys(d) as (keyof MevcutBolum)[])])] } : b)) }));
   const ser = g.paylasim.serefiye;
   const hatalar = s ? s.uyarilar.filter((u) => u.seviye === "hata") : [];
 
@@ -199,32 +203,13 @@ export default function Uygulama() {
 
           {adim === 1 && (
             <>
+              <BinaTarif
+                bina={g.bina}
+                dolu={g.mevcut.some((b) => b.brut > 0 || (b.net ?? 0) > 0)}
+                set={(t, sifirdan) => up((x) => ({ ...x, bina: t, mevcut: sifirdan ? listeyiYenile(undefined, t, []) : listeyiYenile(x.bina, t, x.mevcut) }))}
+              />
               <fieldset>
-                <legend>Hızlı giriş</legend>
-          <p className="soluk">Eşit daireli binayı hızlıca oluşturun, sonra tabloda düzeltin.</p>
-          <div className="iki">
-            <Sayi ad="Zemin dükkân" adim="1" deger={uret.zeminDukkan} set={(v) => setUret({ ...uret, zeminDukkan: n(v) })} />
-            <Sayi ad="Dükkân brüt" birim="m²" deger={uret.dukkanBrut} set={(v) => setUret({ ...uret, dukkanBrut: n(v) })} />
-            <Sayi ad="Zemin daire" adim="1" deger={uret.zeminDaire} set={(v) => setUret({ ...uret, zeminDaire: n(v) })} />
-            <Sayi ad="Üst kat sayısı" adim="1" deger={uret.ustKat} set={(v) => setUret({ ...uret, ustKat: n(v) })} />
-            <Sayi ad="Katta daire" adim="1" deger={uret.kattaDaire} set={(v) => setUret({ ...uret, kattaDaire: n(v) })} />
-            <Sayi ad="Daire brüt" birim="m²" deger={uret.daireBrut} set={(v) => setUret({ ...uret, daireBrut: n(v) })} />
-          </div>
-          <button
-            className="ikincil"
-            disabled={!uretHazir}
-            onClick={() =>
-              up((x) => ({
-                ...x,
-                mevcut: mevcutUret({ zeminDukkan: sayi(uret.zeminDukkan), dukkanBrut: sayi(uret.dukkanBrut), zeminDaire: sayi(uret.zeminDaire), ustKat: sayi(uret.ustKat), kattaDaire: sayi(uret.kattaDaire) || 1, daireBrut: sayi(uret.daireBrut) }),
-              }))
-            }
-          >
-            {uretHazir ? `Listeyi oluştur (${uretToplam} bölüm)` : "Listeyi oluştur"}
-          </button>
-              </fieldset>
-              <fieldset>
-                <legend>Bağımsız bölümler</legend>
+                <legend>Alanların dayanağı</legend>
                 <label className="alan">
                   <span>Net alanların kaynağı</span>
                   <select value={g.alanKaynagi ?? "beyan"} onChange={(e) => up((x) => ({ ...x, alanKaynagi: e.target.value as AlanKaynagi }))}>
@@ -233,7 +218,10 @@ export default function Uygulama() {
                     <option value="beyan">Malik beyanı ya da tahmin</option>
                   </select>
                 </label>
-                <p className="soluk">Net alan: duvarlar arası, balkon ve ruhsatsız kapatma hariç. Boş bırakılırsa brüt × {fmt(g.katsayilar.netBrut)} ile tahmin edilir. Kat: zemin 0, bodrum −1.</p>
+                {g.mevcut.length > 0 && (
+                  <details className="tektek">
+                    <summary>Tek tek düzelt ({g.mevcut.length} bölüm)</summary>
+                    <p className="soluk">Yalnızca kalıba uymayan bölümler için. Burada değiştirdiğiniz değer renkli görünür ve yukarıdaki satır değişse de korunur.</p>
                 <div className="kaydir uzun">
                   <table className="liste">
                     <thead>
@@ -254,29 +242,30 @@ export default function Uygulama() {
                       {g.mevcut.map((b, i) => (
                         <tr key={i}>
                           <td>
-                            <input aria-label="Bölüm no" type="number" step="1" value={var_(b.no) ? b.no : ""} onChange={(e) => bolum(i, { no: e.target.value === "" ? NaN : Number(e.target.value) })} />
+                            <input aria-label="Bölüm no" className={elle(b, "no")} type="number" step="1" value={var_(b.no) ? b.no : ""} onChange={(e) => bolum(i, { no: e.target.value === "" ? NaN : Number(e.target.value) })} />
                           </td>
                           <td>
-                            <select aria-label="Kullanım" value={b.kullanim} onChange={(e) => bolum(i, { kullanim: e.target.value as MevcutBolum["kullanim"] })}>
+                            <select aria-label="Kullanım" className={elle(b, "kullanim")} value={b.kullanim} onChange={(e) => bolum(i, { kullanim: e.target.value as MevcutBolum["kullanim"] })}>
                               <option value="daire">Daire</option>
                               <option value="dukkan">Dükkân</option>
                             </select>
                           </td>
                           <td>
-                            <input aria-label="Kat" type="number" step="1" value={var_(b.kat) ? b.kat : ""} onChange={(e) => bolum(i, { kat: e.target.value === "" ? NaN : Number(e.target.value) })} />
+                            <input aria-label="Kat" className={elle(b, "kat")} type="number" step="1" value={var_(b.kat) ? b.kat : ""} onChange={(e) => bolum(i, { kat: e.target.value === "" ? NaN : Number(e.target.value) })} />
                           </td>
                           <td>
-                            <select aria-label="Cephe" value={b.cephe} onChange={(e) => bolum(i, { cephe: e.target.value as MevcutBolum["cephe"] })}>
+                            <select aria-label="Cephe" className={elle(b, "cephe")} value={b.cephe} onChange={(e) => bolum(i, { cephe: e.target.value as MevcutBolum["cephe"] })}>
                               <option value="on">Ön</option>
                               <option value="arka">Arka</option>
                             </select>
                           </td>
                           <td>
-                            <input aria-label="Oda" type="text" value={b.oda ?? ""} onChange={(e) => bolum(i, { oda: e.target.value })} />
+                            <input aria-label="Oda" className={elle(b, "oda")} type="text" value={b.oda ?? ""} onChange={(e) => bolum(i, { oda: e.target.value })} />
                           </td>
                           {(["brut", "net", "arsaPayi", "ruhsatsiz"] as const).map((k) => (
                             <td key={k}>
                               <input
+                                className={elle(b, k)}
                                 aria-label={{ brut: "Brüt m²", net: "Net m²", arsaPayi: "Arsa payı", ruhsatsiz: "Ruhsatsız m²" }[k]}
                                 type="number"
                                 step="any"
@@ -295,9 +284,11 @@ export default function Uygulama() {
                     </tbody>
                   </table>
                 </div>
-                <button className="ikincil" onClick={() => up((x) => ({ ...x, mevcut: [...x.mevcut, { ...(x.mevcut.at(-1) ?? { kullanim: "daire", kat: 1, cephe: "on", brut: 0 }), no: sonNo + 1 }] }))}>
+                <button className="ikincil" onClick={() => up((x) => ({ ...x, mevcut: [...x.mevcut, { ...(x.mevcut.at(-1) ?? { kullanim: "daire", kat: 1, cephe: "on", brut: 0 }), kaynak: undefined, elle: undefined, no: sonNo + 1 }] }))}>
                   Bölüm ekle
                 </button>
+                  </details>
+                )}
               </fieldset>
               {ileri(2, "3. aşamaya geç")}
             </>

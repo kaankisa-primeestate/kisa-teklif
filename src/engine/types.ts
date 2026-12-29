@@ -50,6 +50,40 @@ export interface MevcutBolum {
   oda?: string;
   /** Ruhsatsız kapatılan / eklenen alan, m². Hak doğurmaz, yalnızca bilgi olarak gösterilir. */
   ruhsatsiz?: number;
+  /** Bina tarifindeki satırın anahtarı; elle eklenen bölümde yoktur */
+  kaynak?: string;
+  /** Tek tek düzeltilen alanlar; tarif değişince korunur */
+  elle?: (keyof MevcutBolum)[];
+}
+
+/** Bağımsız bölüm sayılmayan, hak doğurmayan kullanım */
+export type OrtakYer = "giris" | "otopark" | "kapici" | "siginak" | "depo" | "piyes";
+
+/** Bir katta aynı özellikteki bölümler; alanlar tek bölüm içindir */
+export interface BirimSatiri {
+  id: string;
+  kullanim: Kullanim;
+  adet: number;
+  cephe: Cephe | "karma";
+  oda?: string;
+  brut?: number;
+  net?: number;
+  arsaPayi?: number;
+}
+
+/** Aynı düzendeki katlar */
+export interface KatGrubu {
+  id: string;
+  tur: "cati" | "normal" | "zemin" | "bodrum";
+  /** Girilmemişse NaN */
+  katSayisi: number;
+  birimler: BirimSatiri[];
+  ortak: OrtakYer[];
+}
+
+/** Mevcut binanın kat kat tarifi, yukarıdan aşağıya */
+export interface BinaTarifi {
+  gruplar: KatGrubu[];
 }
 
 /** Eski net alanların dayanağı; küçülme yüzdesinin güvenilirliğini belirler */
@@ -175,6 +209,7 @@ export interface TeklifGirdisi {
   tarih: string;
   parsel: Parsel;
   mevcut: MevcutBolum[];
+  bina?: BinaTarifi;
   alanKaynagi?: AlanKaynagi;
   maliyet?: Maliyet;
   kurgu: Kurgu;

@@ -197,3 +197,31 @@ button.kucuk { padding: 3px 8px; font-size: 13px; }
 .cizimkap .kesit .gr { border-top-width: 3px; margin: 2px 73px 0 0; }
 .cizimkap .leg { font-size: 13px; gap: 20px; margin-top: 10px; }
 .cizimkap .leg i { width: 14px; height: 14px; border-width: 1px; vertical-align: -2px; margin-right: 6px; }
+
+/* Mevcut bina tarifi */
+.tipler { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.tipler button { display: grid; gap: 2px; align-content: start; text-align: left; background: #fff; color: var(--yazi); border-color: var(--cizgi); padding: 9px 12px; }
+.tipler button:hover { border-color: var(--vurgu); background: var(--krem); }
+.tipler b { font-size: 14px; }
+.tipler small { color: var(--soluk); font-size: 12.5px; line-height: 1.35; }
+.sor { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; background: #fdeeee; border-left: 4px solid var(--hata); padding: 8px 12px; }
+.katkart { border: 1px solid var(--cizgi); border-radius: 6px; padding: 10px 12px; display: grid; gap: 10px; }
+.katkart header { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.katkart h3 { margin: 0; font-size: 15px; margin-right: auto; }
+.katsay { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; }
+.katsay.bosalan { color: var(--hata); font-weight: 600; }
+.sayac { display: inline-grid; grid-template-columns: 30px 28px 30px; align-items: center; }
+.sayac button { padding: 0; height: 32px; border-color: var(--cizgi); font-size: 17px; line-height: 1; }
+.sayac output { text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.birim { display: grid; grid-template-columns: 1.15fr 88px 1.25fr .8fr 1fr 1fr 1fr auto; gap: 8px; align-items: end; }
+.birim .alan > span { white-space: nowrap; }
+.birim input, .birim select { padding: 5px 6px; height: 32px; }
+.birim + .birim { border-top: 1px solid var(--cizgi); padding-top: 10px; }
+@media (max-width: 1250px) { .birim { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 500px) { .birim { grid-template-columns: repeat(2, 1fr); } }
+.cip { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; padding: 3px 9px; border: 1px solid var(--cizgi); border-radius: 14px; cursor: pointer; }
+.cip input { width: auto; margin: 0; }
+.cip:has(:checked) { background: var(--com); border-color: var(--com-l); }
+.tektek summary { cursor: pointer; font-weight: 600; font-size: 14px; padding: 4px 0; }
+.tektek > * + * { margin-top: 8px; }
+.liste .elle { background: var(--krem); border-color: var(--vurgu); }

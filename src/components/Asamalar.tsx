@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { enYuksekMalikOrani, fizibilite, fmt, oranTablosu, tl } from "@/engine/hesap";
 import type { Alan, MevcutBolum, TeklifGirdisi, TeklifSonucu, Uyari, YapiHesabi } from "@/engine/types";
+import { binaOzeti } from "@/engine/bina";
 import { EskiKesit, KatPlanlari, Kesit, Lejant, Vaziyet, katAdi } from "./Cizimler";
 import { degisimYaz } from "./TeklifDosyasi";
 
@@ -194,11 +195,11 @@ export function AsamaYapi({ g, y, eksik }: { g: TeklifGirdisi; y: YapiHesabi | n
 /** 2. aşama sonucu */
 export function AsamaBina({ g, eksik, net }: { g: TeklifGirdisi; eksik: string[]; net: (b: MevcutBolum) => number }) {
   const m = g.mevcut;
-  if (!m.length)
+  if (!m.length && !g.bina)
     return (
       <section className="kart bos">
         <h2>Mevcut binanın dökümü burada oluşacak</h2>
-        <p>Eşit daireli binalarda hızlı girişi kullanın, sonra tabloda her bölümü düzeltin.</p>
+        <p>Soldan binaya en yakın tipi seçin; giriş katını, üst katları ve varsa bodrumu ayrı ayrı düzeltin.</p>
       </section>
     );
   const daire = m.filter((b) => b.kullanim === "daire");
@@ -232,6 +233,7 @@ export function AsamaBina({ g, eksik, net }: { g: TeklifGirdisi; eksik: string[]
       <Uyarilar l={u} />
       <section className="kart">
         <h2>Mevcut bina</h2>
+        {g.bina && <p>{binaOzeti(g.bina)}</p>}
         <div className="rakamlar">
           <div>
             <small>Daire</small>
@@ -252,7 +254,7 @@ export function AsamaBina({ g, eksik, net }: { g: TeklifGirdisi; eksik: string[]
         </div>
         {ruhsatsiz > 0 && <p className="soluk">Ruhsatsız {fmt(ruhsatsiz)} m² hesaba katılmadı.</p>}
         <div className="cizimkap">
-          <EskiKesit mevcut={m} net={net} />
+          <EskiKesit mevcut={m} bina={g.bina} net={net} />
         </div>
       </section>
     </>

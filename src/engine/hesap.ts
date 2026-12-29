@@ -161,8 +161,6 @@ export function hesapla(g: TeklifGirdisi): TeklifSonucu {
 
   const daireler = g.mevcut.filter((b) => b.kullanim === "daire");
   const dukkanlar = g.mevcut.filter((b) => b.kullanim === "dukkan");
-  const zeminDaireleri = daireler.filter((b) => b.kat <= 0);
-  const ustDaireler = daireler.filter((b) => b.kat > 0);
   const nD = daireler.length;
   const kd = g.kurgu.kattaDaire;
 
@@ -210,6 +208,21 @@ export function hesapla(g: TeklifGirdisi): TeklifSonucu {
   const tipEmsal = nD ? toplamVerilen / nD : 0;
 
   // Adım 3: yeni bina kurgusu
+  // Eski binada bodrumda da daire varsa giriş ve bodrum daireleri birlikte yeni zemine sığmayabilir;
+  // sığmayanlar (önce bodrumdakiler) üst katlara alınır
+  const tahminiKat = Math.min(g.parsel.yencok, tipEmsal > 0 ? 1 + Math.ceil(paylasilan / (kd * tipEmsal)) : 1);
+  const zeminSinir = Math.min(tabanAlani, oturumHesabi(g.parsel, tahminiKat)?.alan ?? Infinity) / k.brutEmsal - giris - dukkanToplam;
+  const zeminDaireleri: MevcutBolum[] = [];
+  let zeminDolu = 0;
+  for (const b of daireler.filter((x) => x.kat <= 0).sort((x, y) => y.kat - x.kat)) {
+    const a = verilen.get(b.no) ?? 0;
+    if (zeminDolu + a > zeminSinir + EPS) continue;
+    zeminDolu += a;
+    zeminDaireleri.push(b);
+  }
+  const ustDaireler = daireler.filter((b) => !zeminDaireleri.includes(b));
+  const yukari = ustDaireler.filter((b) => b.kat <= 0).length;
+  if (yukari) uyarilar.push({ seviye: "uyari", metin: `Giriş ve bodrumdaki dairelerin ${yukari} tanesi yeni zemine sığmıyor; üst katlara yerleştirildi.` });
   const malikKatSayisi = Math.ceil(ustDaireler.length / kd);
   const katEmsal = kd * tipEmsal;
   const km = Math.max(1, Math.round(g.kurgu.muteahhitKattaDaire || kd));
@@ -332,7 +345,7 @@ export function hesapla(g: TeklifGirdisi): TeklifSonucu {
   }
 
   // Adım 5: eşleştirme; ardından malik dairelerine hakları yazılır
-  const ciftler = eslestir(g.mevcut, yeni, (eski, y) => ({ eski, y }));
+  const ciftler = eslestir(g.mevcut, yeni, (eski, y) => ({ eski, y }), (b) => zeminDaireleri.includes(b));
   for (const { eski, y } of ciftler) {
     y.alan = alanOf(eski.kullanim === "daire" ? (verilen.get(eski.no) ?? tipEmsal) : dukkanEmsal(eski), k);
   }
@@ -544,6 +557,8 @@ export function eslestir<T>(
   mevcut: MevcutBolum[],
   yeni: YeniBolum[],
   yap: (eski: MevcutBolum, y: YeniBolum) => T,
+  /** Yeni zeminde kalacak eski daireler; verilmezse giriş ve bodrumdakilerin hepsi */
+  zeminde: (b: MevcutBolum) => boolean = (b) => b.kat <= 0,
 ): T[] {
   const sira = (a: { kat: number; no: number }, b: { kat: number; no: number }) => a.kat - b.kat || a.no - b.no;
   const malik = yeni.filter((b) => b.sahip === "malik");
@@ -557,10 +572,10 @@ export function eslestir<T>(
 
   esle(mevcut.filter((b) => b.kullanim === "dukkan"), malik.filter((b) => b.tip === "dukkan"));
   esle(
-    mevcut.filter((b) => b.kullanim === "daire" && b.kat <= 0),
+    mevcut.filter((b) => b.kullanim === "daire" && zeminde(b)),
     malik.filter((b) => b.tip === "daire" && b.kat === 0),
   );
-  const ust = mevcut.filter((b) => b.kullanim === "daire" && b.kat > 0);
+  const ust = mevcut.filter((b) => b.kullanim === "daire" && !zeminde(b));
   const ustYeni = malik.filter((b) => b.tip === "daire" && b.kat > 0);
   const on = esle(ust.filter((b) => b.cephe === "on"), ustYeni.filter((b) => b.cephe === "on"));
   const arka = esle(ust.filter((b) => b.cephe === "arka"), ustYeni.filter((b) => b.cephe === "arka"));

@@ -60,11 +60,13 @@ export function eksik1(g: TeklifGirdisi): string[] {
 /** 2. aşama: mevcut bina */
 export function eksik2(g: TeklifGirdisi): string[] {
   const e: string[] = [];
-  if (!g.mevcut.some((b) => b.kullanim === "daire")) e.push("Mevcut bina listesi (en az bir daire)");
+  if (g.bina?.gruplar.some((x) => !Number.isInteger(x.katSayisi))) e.push("Normal kat sayısı");
+  else if (!g.mevcut.some((b) => b.kullanim === "daire")) e.push("Mevcut bina (en az bir daire)");
+  const nolar = (l: { no: number }[]) => (l.length > 6 ? `${l.length} bölüm` : `BB ${l.map((b) => b.no).join(", ")}`);
   const alansiz = g.mevcut.filter((b) => !(b.brut > 0) && !(b.net && b.net > 0));
-  if (alansiz.length) e.push(`Net ya da brüt m² (BB ${alansiz.map((b) => b.no).join(", ")})`);
+  if (alansiz.length) e.push(`Net ya da brüt m² (${nolar(alansiz)})`);
   const ters = g.mevcut.filter((b) => b.net && b.brut > 0 && b.net > b.brut);
-  if (ters.length) e.push(`Net alan brütten büyük (BB ${ters.map((b) => b.no).join(", ")})`);
+  if (ters.length) e.push(`Net alan brütten büyük (${nolar(ters)})`);
   const tekrar = g.mevcut.filter((b, i) => g.mevcut.findIndex((x) => x.no === b.no) !== i);
   if (tekrar.length) e.push(`Aynı bölüm numarası iki kez girilmiş (BB ${[...new Set(tekrar.map((b) => b.no))].join(", ")})`);
   if (g.mevcut.some((b) => !Number.isInteger(b.no) || !Number.isInteger(b.kat))) e.push("Bölüm numarası ve kat tam sayı olmalı");

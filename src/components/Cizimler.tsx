@@ -1,5 +1,6 @@
 import { fmt } from "@/engine/hesap";
-import type { MevcutBolum, Oturum, Parsel, TeklifGirdisi, TeklifSonucu, YeniBolum } from "@/engine/types";
+import { ORTAK_ADLARI, katOrtaklari } from "@/engine/bina";
+import type { BinaTarifi, MevcutBolum, Oturum, Parsel, TeklifGirdisi, TeklifSonucu, YeniBolum } from "@/engine/types";
 
 const OWN = ["#e3efe2", "#5d9a63"];
 const CON = ["#f6e1da", "#b9533f"];
@@ -181,29 +182,39 @@ export function Vaziyet({ p, oturum, taban }: { p: Parsel; oturum: Oturum; taban
 }
 
 /** Mevcut binanın kat kat bölümleri */
-export function EskiKesit({ mevcut, net }: { mevcut: MevcutBolum[]; net: (b: MevcutBolum) => number }) {
-  const katlar = [...new Set(mevcut.map((b) => b.kat))].filter(Number.isFinite).sort((a, b) => b - a);
+export function EskiKesit({ mevcut, bina, net }: { mevcut: MevcutBolum[]; bina?: BinaTarifi; net: (b: MevcutBolum) => number }) {
+  const ortaklar = katOrtaklari(bina);
+  const katlar = [...new Set([...mevcut.map((b) => b.kat), ...ortaklar.keys()])].filter(Number.isFinite).sort((a, b) => b - a);
+  const satir = (kat: number) => {
+    const o = ortaklar.get(kat);
+    const l = mevcut.filter((b) => b.kat === kat).sort((a, b) => (a.cephe === b.cephe ? a.no - b.no : a.cephe === "on" ? -1 : 1));
+    return (
+      <div className="row" key={kat}>
+        <div className="units">
+          {l.map((b, i) => (
+            <div key={i} className={`u ${b.kullanim === "dukkan" ? "D" : "M"}`}>
+              <b>
+                BB {b.no} · {b.kullanim === "dukkan" ? "dükkân" : cepheAd(b.cephe)}
+              </b>
+              {net(b) > 0 ? `${fmt(net(b), 1)} net` : "m² girilmedi"}
+            </div>
+          ))}
+          {o?.ortak.map((x) => (
+            <div key={x} className="u C">
+              {ORTAK_ADLARI[x]}
+            </div>
+          ))}
+          {!l.length && !o?.ortak.length && <div className="u C">Boş kat</div>}
+        </div>
+        <span className="lab">{o?.cati ? "Çatı" : katAdi(kat)}</span>
+      </div>
+    );
+  };
   return (
     <div className="kesit">
-      {katlar.map((kat) => (
-        <div className="row" key={kat}>
-          <div className="units">
-            {mevcut
-              .filter((b) => b.kat === kat)
-              .sort((a, b) => (a.cephe === b.cephe ? a.no - b.no : a.cephe === "on" ? -1 : 1))
-              .map((b, i) => (
-                <div key={i} className={`u ${b.kullanim === "dukkan" ? "D" : "M"}`}>
-                  <b>
-                    BB {b.no} · {b.kullanim === "dukkan" ? "dükkân" : cepheAd(b.cephe)}
-                  </b>
-                  {fmt(net(b), 1)} net
-                </div>
-              ))}
-          </div>
-          <span className="lab">{katAdi(kat)}</span>
-        </div>
-      ))}
+      {katlar.filter((k) => k >= 0).map(satir)}
       <div className="gr" />
+      {katlar.filter((k) => k < 0).map(satir)}
     </div>
   );
 }
