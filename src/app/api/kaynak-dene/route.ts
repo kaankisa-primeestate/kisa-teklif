@@ -1,10 +1,10 @@
 import type { NextRequest } from "next/server";
+import { csbIndir } from "@/server/bakanlik";
 
 /**
  * Geçici: Bakanlığın herkese açık fiyat listesine yayın sunucusundan ulaşılıp
  * ulaşılmadığını sınar. Yalnızca aşağıdaki sabit adresleri okur.
  */
-export const preferredRegion = "fra1";
 export const maxDuration = 60;
 
 const KAYNAK: Record<string, string> = {
@@ -19,13 +19,11 @@ export async function GET(request: NextRequest) {
   if (!url) return Response.json({ hata: "bilinmeyen kaynak" }, { status: 404 });
   const parca = Number(request.nextUrl.searchParams.get("p") ?? 0);
   try {
-    const r = await fetch(url, { headers: { "user-agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(50_000) });
-    const b = await r.arrayBuffer();
-    return new Response(b.slice(parca * PARCA, (parca + 1) * PARCA), {
-      headers: { "content-type": "application/octet-stream", "x-durum": String(r.status), "x-boyut": String(b.byteLength) },
+    const { durum, veri: b } = await csbIndir(url);
+    return new Response(new Uint8Array(b.subarray(parca * PARCA, (parca + 1) * PARCA)), {
+      headers: { "content-type": "application/octet-stream", "x-durum": String(durum), "x-boyut": String(b.byteLength) },
     });
   } catch (e) {
-    const n = e as Error & { cause?: { code?: string; message?: string } };
-    return Response.json({ hata: n.message, neden: n.cause?.code, ayrinti: n.cause?.message }, { status: 502 });
+    return Response.json({ hata: (e as Error).message, kod: (e as { code?: string }).code }, { status: 502 });
   }
 }
