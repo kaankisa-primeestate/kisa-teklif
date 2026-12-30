@@ -5,6 +5,7 @@ export const PARSEL_ADLARI: Record<keyof Parsel, string> = {
   tapuAlani: "Tapu alanı", hisse: "Hisse oranı", terk: "Yola terk", taks: "TAKS", kaks: "KAKS", yencok: "Yençok",
   nizam: "Nizam", cekmeOn: "Ön bahçe", cekmeYan: "Yan bahçe", cekmeArka: "Arka bahçe",
   en: "Parsel cephesi", boy: "Parsel derinliği", mevcutIskan: "Eski iskân alanı",
+  katYuksekligi: "Kat yüksekliği", zeminYuksekligi: "Zemin yüksekliği", bahceYapilanKat: "Bahçe kat esası",
 };
 
 /** Bugünün tarihi, yerel saatle (YYYY-AA-GG). */
@@ -26,8 +27,8 @@ export function bosGirdi(): TeklifGirdisi {
     tarih: bugun(),
     parsel: { il: "", ilce: "", mahalle: "", sokak: "", pafta: "", ada: "", parsel: "", tapuAlani: NaN, hisse: 1, terk: 0, taks: NaN, kaks: NaN, yencok: NaN, nizam: "" },
     mevcut: [],
-    kurgu: { kattaDaire: NaN, catiDubleks: true, catiAlani: 30, zeminArtaniDukkan: true, malikDukkanEmsal: NaN, girisEmsal: 12, kuleEmsal: 12 },
-    paylasim: { malikOrani: NaN, dagitim: "eskiM2", tipleme: true, kuculmeSiniri: 0.25 },
+    kurgu: { kattaDaire: NaN, catiDubleks: true, catiAlani: 30, malikDukkanEmsal: NaN, girisEmsal: 12, kuleEmsal: 12 },
+    paylasim: { malikOrani: NaN, dagitim: "eskiM2", kuculmeSiniri: 0.25 },
     maliyet: { digerOran: 0.15, hedefKar: 0.2 },
     katsayilar: { brutEmsal: 1.3, netBrut: 0.8 },
     ticari: { sureAy: NaN, kiraAylik: NaN, tasinma: NaN, teminatMektubu: NaN, ipotek: NaN, gecikme: "", yarisiBizden: false },
@@ -87,6 +88,7 @@ export function eksikDosya(g: TeklifGirdisi): string[] {
   const e: string[] = [];
   if (!metin(g.parsel.il)) e.push("İl");
   if (!metin(g.parsel.mahalle)) e.push("Mahalle");
+  if (!sayi(g.parsel.en) || !sayi(g.parsel.boy)) e.push("Parsel cephesi ve derinliği (bahçe mesafesi denetimi için)");
   if (!sayi(g.ticari.sureAy)) e.push("İnşaat süresi");
   if (!(Number.isFinite(g.ticari.kiraAylik) && g.ticari.kiraAylik >= 0)) e.push("Aylık kira");
   if (!(Number.isFinite(g.ticari.tasinma) && g.ticari.tasinma >= 0)) e.push("Taşınma yardımı");

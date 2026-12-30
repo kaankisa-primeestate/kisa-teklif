@@ -40,7 +40,7 @@ function Sayfa({ no, baslik, g, children, className }: { no: number; baslik?: st
 export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSonucu }) {
   const p = g.parsel;
   const yuzde = (x: number) => `%${fmt(x * 100, Number.isInteger(Math.round(x * 1e4) / 100) ? 0 : 2)}`;
-  const satisVar = s.toplamBedel > 0;
+  const satisVar = Math.abs(s.toplamAlinan.net) > 0.05;
   const ser = g.paylasim.serefiye?.acik ? g.paylasim.serefiye : undefined;
   const dagitimAd = { esit: "eşit olarak", eskiM2: "eski net alanları oranında", arsaPayi: "arsa payları oranında" }[g.paylasim.dagitim ?? "esit"];
   const malikDukkan = s.yeniBolumler.filter((b) => b.sahip === "malik" && b.tip === "dukkan");
@@ -321,7 +321,7 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
         <h4>
           Zemin ve 1.–{s.malikKatSayisi}. katlar maliklerin{s.karmaKat ? `; ${s.karmaKat}. katı müteahhitle paylaşırlar` : ""}
         </h4>
-        <Kesit g={g} s={s} />
+        <Kesit s={s} />
         <Lejant />
       </Sayfa>
 
@@ -423,6 +423,20 @@ export default function TeklifDosyasi({ g, s }: { g: TeklifGirdisi; s: TeklifSon
           Brüt alan emsal × {fmt(g.katsayilar.brutEmsal)}, net alan brüt × {fmt(g.katsayilar.netBrut)} olarak hesaplanmıştır. Parsel alanı tapu
           alanıdır; yola terk sonrası değişirse alanlar aynı oranla güncellenir. Kesin alanlar onaylı mimari projeyle belirlenir.
         </p>
+        <h5>İmar uygunluğu</h5>
+        <table>
+          <tbody>
+            {s.kurallar
+              .filter((k) => k.durum === "uygun" && ["Kat adedi", "Emsal", "Taban alanı (TAKS)", "Bahçe mesafelerinden sonra oturum", "Kapalı çıkma"].includes(k.ad))
+              .map((k) => (
+                <tr key={k.ad}>
+                  <td>{k.ad}</td>
+                  <td>{k.sinir}</td>
+                  <td>{k.deger}</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
         <div className="sign">
           <div>{g.firma.unvan}</div>
           <div>Kat malikleri temsilcisi</div>

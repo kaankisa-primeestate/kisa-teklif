@@ -220,7 +220,7 @@ export function EskiKesit({ mevcut, bina, net }: { mevcut: MevcutBolum[]; bina?:
 }
 
 /** Yeni binanın dağılım şeması: kat kat hangi bölüm kimin */
-export function Kesit({ g, s, eskiler }: { g: TeklifGirdisi; s: TeklifSonucu; eskiler?: boolean }) {
+export function Kesit({ s, eskiler }: { s: TeklifSonucu; eskiler?: boolean }) {
   const enUst = s.malikKatSayisi + s.muteahhitKatSayisi;
   const eskiNo = new Map(s.eslesmeler.map((e) => [e.yeni.no, e]));
   const u = (b: YeniBolum) => {
@@ -240,10 +240,10 @@ export function Kesit({ g, s, eskiler }: { g: TeklifGirdisi; s: TeklifSonucu; es
     rows.push(
       <div className="row" key="cati">
         <div className="units">
-          {Array.from({ length: s.yeniBolumler.filter((b) => b.tip === "dubleks").length }, (_, i) => (
-            <div key={i} className="u T">
+          {s.yeniBolumler.filter((b) => b.catiAlani).map((b) => (
+            <div key={b.no} className="u T">
               <b>Dubleks üst</b>
-              {fmt(g.kurgu.catiAlani)} E
+              {fmt(b.catiAlani!.net, eskiler ? 1 : 2)} N
             </div>
           ))}
         </div>

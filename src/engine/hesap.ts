@@ -1,6 +1,8 @@
 import type {
   Alan,
   Alternatif,
+  ArtanYolu,
+  ArtanSecenek,
   Cephe,
   Eslesme,
   Fizibilite,
@@ -16,12 +18,24 @@ import type {
   YapiHesabi,
   YeniBolum,
 } from "./types";
+import { denetle, parselKurallari } from "./kurallar";
 
 const EPS = 0.005;
-/** Bundan küçük artık alandan ayrı bir zemin bölümü çıkmaz, müteahhit daireleri büyütülür (emsal m²) */
-const EN_KUCUK_ZEMIN = 20;
-/** Müteahhit katı malik katının en az bu oranında olabilir; altındaysa kat yapılmaz, alan zemine gider */
-const EN_AZ_MUT_KATI = 0.95;
+/** Bundan küçük alandan ayrı bir zemin dükkânı çıkmaz, emsal m² */
+const EN_KUCUK_DUKKAN = 20;
+/** Zeminde ayrı daire için en az net alan, m² */
+const EN_KUCUK_DAIRE_NET = 40;
+/** Bundan küçük çatı katı kullanışlı değildir, daire başına emsal m² */
+const EN_KUCUK_CATI = 12;
+/** Kat kazanmak ya da eksiği kapatmak için daireler en çok bu oranda küçültülür */
+const EN_COK_KUCULTME = 0.1;
+/** Bundan küçük artık yuvarlama sayılır, kullanıcıya sorulmaz, emsal m² */
+const KARAR_ESIGI = 2;
+/**
+ * 5 m mahyalı kırma çatıda (m.40/4) net alana sayılan 1,80 m'den yüksek bölümün
+ * (m.4/1-ğ) kat alanına oranı: kenarlardan 1,80/5 oranında içeri çekilir, (1 − 0,36)².
+ */
+export const CATI_ORANI = 0.41;
 /** Bodrumda araç başına manevra dahil alan kabulü, m² (yönetmelik asgarisi 20) */
 const ARAC_ALANI = 30;
 /** Su deposu, hidrofor, elektrik, sirkülasyon için kabul, m² */
@@ -38,43 +52,6 @@ export function eskiNetOf(b: MevcutBolum, k: { netBrut: number }): number {
   return b.net && b.net > 0 ? b.net : b.brut * k.netBrut;
 }
 
-/**
- * Hakları en çok 3 daire tipinde toplar. Her tip, içindeki hakların
- * ortalamasıdır; toplam alan değişmez. Haklar tipten %3'ten fazla sapmıyorsa
- * daha az tip kullanılır.
- */
-export function tiplere(haklar: Map<number, number>, enCok = 3): Map<number, number> {
-  const l = [...haklar.entries()].sort((a, b) => a[1] - b[1]);
-  const n = l.length;
-  if (n === 0) return new Map();
-  const grup = (i: number, j: number) => {
-    const x = l.slice(i, j).map((e) => e[1]);
-    const ort = x.reduce((t, v) => t + v, 0) / x.length;
-    return { ort, sapma: Math.max(...x.map((v) => Math.abs(v - ort) / ort)), hata: x.reduce((t, v) => t + (v - ort) ** 2, 0) };
-  };
-  let secilen: number[] = [0, n];
-  for (let adet = 1; adet <= Math.min(enCok, n); adet++) {
-    let enIyi = Infinity;
-    const dene = (kes: number[]) => {
-      const hata = kes.slice(1).reduce((t, j, i) => t + grup(kes[i], j).hata, 0);
-      if (hata < enIyi - 1e-9) {
-        enIyi = hata;
-        secilen = kes;
-      }
-    };
-    if (adet === 1) dene([0, n]);
-    else if (adet === 2) for (let i = 1; i < n; i++) dene([0, i, n]);
-    else for (let i = 1; i < n - 1; i++) for (let j = i + 1; j < n; j++) dene([0, i, j, n]);
-    if (secilen.slice(1).every((j, i) => grup(secilen[i], j).sapma <= 0.03)) break;
-  }
-  const out = new Map<number, number>();
-  secilen.slice(1).forEach((j, i) => {
-    const { ort } = grup(secilen[i], j);
-    l.slice(secilen[i], j).forEach(([no]) => out.set(no, ort));
-  });
-  return out;
-}
-
 /** Katta n daire varsa cephe dağılımı: ilk yarısı ön, kalanı arka. */
 export function katCepheleri(n: number): Cephe[] {
   const on = Math.ceil(n / 2);
@@ -89,21 +66,31 @@ export function imarHesabi(p: TeklifGirdisi["parsel"]) {
   return { arsaEsas, tabanAlani, emsalHakki: p.kaks === 0 ? tabanAlani * p.yencok : arsaEsas * p.kaks };
 }
 
-const kadikoyMu = (p: TeklifGirdisi["parsel"]) => p.ilce.trim().toLocaleLowerCase("tr") === "kadıköy";
+export const kadikoyMu = (p: TeklifGirdisi["parsel"]) => p.ilce.trim().toLocaleLowerCase("tr") === "kadıköy";
+
+/** Zemin dahil n katlı binanın yaklaşık yüksekliği, m */
+export const binaYuksekligi = (p: TeklifGirdisi["parsel"], kat: number) => (p.zeminYuksekligi || 3) + Math.max(0, kat - 1) * (p.katYuksekligi || 3);
 
 /**
  * Çekme mesafelerinden kalan oturum. Kadıköy plan notu 10 (22.05.2026): arka bahçe
  * 5 kattan, yan bahçe 10 kattan sonra kat başına 0,30 m artar. Diğer ilçelerde
- * Planlı Alanlar İmar Yönetmeliği m.23: 4 kattan sonra kat başına 0,50 m.
- * Artış bütün binaya uygulanır (güvenli taraf); parsel dikdörtgen kabul edilir.
+ * PAİY m.23/1-ç: 4 kattan sonra kat başına 0,50 m; kat adedi yüksekliğin üçe
+ * bölünmesiyle bulunur (m.23/1-d). 60,50 m ve üstünde bütün bahçeler en az 15 m (m.23/1-g).
+ * Eksik katlı binada bahçe, planın azami katına göre bırakılır (m.23/8, m.25/1).
+ * Artış bütün binaya uygulanır, katlar geri çekilmez; parsel dikdörtgen kabul edilir.
  */
-export function oturumHesabi(p: TeklifGirdisi["parsel"], kat: number): Oturum | undefined {
+export function oturumHesabi(p: TeklifGirdisi["parsel"], yapilanKat: number): Oturum | undefined {
   if (!(p.en && p.en > 0) || !(p.boy && p.boy > 0)) return undefined;
   const k = kadikoyMu(p);
-  const yan = (p.cekmeYan ?? (k ? 4 : 3)) + Math.max(0, kat - (k ? 10 : 4)) * (k ? 0.3 : 0.5);
-  const arka = (p.cekmeArka ?? (k ? 4 : 3)) + Math.max(0, kat - (k ? 5 : 4)) * (k ? 0.3 : 0.5);
+  const kat = p.bahceYapilanKat ? yapilanKat : Math.max(yapilanKat, p.yencok || 0);
+  const h = binaYuksekligi(p, kat);
+  const hesapKat = k ? kat : Math.floor(h / 3 + 1e-9) + (h % 3 > 2.5 && h % 3 < 3 - 1e-9 ? 1 : 0);
+  const cokYuksek = h >= 60.5 ? 15 + Math.floor((h - 60.5) / (p.katYuksekligi || 3)) * 0.5 : 0;
+  const bitisik = (p.nizam ?? "").toLocaleLowerCase("tr").includes("bitişik");
+  const yan = bitisik ? 0 : Math.max(cokYuksek, (p.cekmeYan ?? (k ? 4 : 3)) + Math.max(0, hesapKat - (k ? 10 : 4)) * (k ? 0.3 : 0.5));
+  const arka = Math.max(cokYuksek, (p.cekmeArka ?? (k ? 4 : 3)) + Math.max(0, hesapKat - (k ? 5 : 4)) * (k ? 0.3 : 0.5));
   const genislik = Math.max(0, p.en - 2 * yan);
-  const derinlik = Math.max(0, p.boy - (p.cekmeOn ?? 5) - arka);
+  const derinlik = Math.max(0, p.boy - Math.max(cokYuksek, p.cekmeOn ?? 5) - arka);
   return { genislik, derinlik, alan: genislik * derinlik, yan, arka };
 }
 
@@ -190,22 +177,17 @@ export function hesapla(g: TeklifGirdisi): TeklifSonucu {
     alan.set(b.no, Math.max(h, hedefOf(b)));
   }
   if (daireHavuzu <= 0 && nD > 0) uyarilar.push({ seviye: "hata", metin: "Malik payı dükkânlara bile yetmiyor; malik oranını ya da dükkân alanını düzeltin." });
-  const verilen = g.paylasim.tipleme && daireHavuzu > 0 ? tiplere(alan) : alan;
   const kalanHedefin = daireler.filter((b) => g.paylasim.hedefNet && (hak.get(b.no) ?? 0) > hedefEmsal + EPS).length;
   if (kalanHedefin) {
     uyarilar.push({ seviye: "uyari", metin: `${kalanHedefin} malikin baz hakkı hedef net alanı zaten aşıyor; bu malikler m² satın almaz.` });
   }
 
-  const toplamVerilen = [...verilen.values()].reduce((s, x) => s + x, 0);
   const toplamHak = [...hak.values()].reduce((s, x) => s + x, 0);
-  const malikToplam = dukkanToplam + toplamVerilen;
-  const muteahhitToplam = paylasilan - malikToplam;
-  if (muteahhitToplam < -EPS) {
+  const toplamAlan = [...alan.values()].reduce((s, x) => s + x, 0);
+  if (paylasilan - dukkanToplam - toplamAlan < -EPS) {
     uyarilar.push({ seviye: "hata", metin: "Maliklere verilen alan emsal hakkını aşıyor; malik oranını ya da hedef alanı düşürün." });
   }
-  const esitDaireler = [...verilen.values()].every((x) => Math.abs(x - toplamVerilen / Math.max(nD, 1)) < EPS);
-  // Müteahhit dairesi ve kat kalıbı için tip daire
-  const tipEmsal = nD ? toplamVerilen / nD : 0;
+  const tipEmsal = nD ? toplamAlan / nD : 0;
 
   // Adım 3: yeni bina kurgusu
   // Eski binada bodrumda da daire varsa giriş ve bodrum daireleri birlikte yeni zemine sığmayabilir;
@@ -215,7 +197,7 @@ export function hesapla(g: TeklifGirdisi): TeklifSonucu {
   const zeminDaireleri: MevcutBolum[] = [];
   let zeminDolu = 0;
   for (const b of daireler.filter((x) => x.kat <= 0).sort((x, y) => y.kat - x.kat)) {
-    const a = verilen.get(b.no) ?? 0;
+    const a = alan.get(b.no) ?? 0;
     if (zeminDolu + a > zeminSinir + EPS) continue;
     zeminDolu += a;
     zeminDaireleri.push(b);
@@ -224,130 +206,193 @@ export function hesapla(g: TeklifGirdisi): TeklifSonucu {
   const yukari = ustDaireler.filter((b) => b.kat <= 0).length;
   if (yukari) uyarilar.push({ seviye: "uyari", metin: `Giriş ve bodrumdaki dairelerin ${yukari} tanesi yeni zemine sığmıyor; üst katlara yerleştirildi.` });
   const malikKatSayisi = Math.ceil(ustDaireler.length / kd);
-  const katEmsal = kd * tipEmsal;
   const km = Math.max(1, Math.round(g.kurgu.muteahhitKattaDaire || kd));
-  const catiAlani = g.kurgu.catiDubleks ? g.kurgu.catiAlani : 0;
-  const M = Math.max(0, muteahhitToplam);
+  const muteahhitPayi = Math.max(0, paylasilan - dukkanToplam - toplamAlan);
   // Yarım kalan son malik katındaki boş yerler müteahhide verilir (karma kat)
   const bosYer = malikKatSayisi * kd - ustDaireler.length;
-  const karmaSayisi = tipEmsal > 0 ? Math.min(bosYer, Math.floor((M + EPS) / tipEmsal)) : 0;
-  if (bosYer > karmaSayisi) {
-    uyarilar.push({ seviye: "uyari", metin: `${malikKatSayisi}. katta ${bosYer - karmaSayisi} dairelik yer boş kalıyor; müteahhit payı doldurmaya yetmiyor.` });
-  }
-  const katLimiti = Math.max(0, g.parsel.yencok - 1 - malikKatSayisi);
-  const kalanM = M - karmaSayisi * tipEmsal;
-  let muteahhitKatSayisi = katEmsal > 0 ? Math.max(0, Math.floor((kalanM - km * catiAlani + EPS) / katEmsal)) : 0;
-  // Son kat birkaç m² eksik kalıyorsa kattan vazgeçilmez, müteahhit daireleri biraz küçültülür
-  if (katEmsal > 0 && (kalanM - km * catiAlani) / (muteahhitKatSayisi + 1) >= katEmsal * EN_AZ_MUT_KATI) muteahhitKatSayisi++;
-  if (muteahhitKatSayisi > katLimiti) {
-    uyarilar.push({ seviye: "uyari", metin: `Kat sınırı (${g.parsel.yencok}) nedeniyle müteahhide ${katLimiti} tam kat verilebiliyor; artan emsal zemine ve müteahhit dairelerine dağıtıldı.` });
-    muteahhitKatSayisi = katLimiti;
-  }
-  // Çatı katı en üst katın müteahhit dairelerine bağlanır; tam kat yoksa karma kattakilere
-  const catiSayisi = !(catiAlani > 0) ? 0 : muteahhitKatSayisi > 0 ? km : kalanM + EPS >= karmaSayisi * catiAlani ? karmaSayisi : 0;
-  const catiKullan = catiSayisi > 0;
-  const cati = catiSayisi * catiAlani;
-  const toplamKat = 1 + malikKatSayisi + muteahhitKatSayisi;
-
-  // Bir katın taşıyabileceği emsal: TAKS ve çekme sonrası oturumun küçüğü (çıkmalar dahil kat alanı da TAKS'ı geçemez)
-  const oturum = oturumHesabi(g.parsel, toplamKat);
-  const oturumAlani = Math.min(tabanAlani, oturum?.alan ?? Infinity);
-  const katKapasitesi = oturumAlani / k.brutEmsal;
-
-  // Artan emsal önce zemine (sığdığı kadar), sonra müteahhit dairelerini büyütmeye gider
-  const fark = kalanM - muteahhitKatSayisi * katEmsal - cati;
-  const katKuculme = fark < 0 && muteahhitKatSayisi > 0 ? fark / muteahhitKatSayisi : 0;
-  let artik = Math.max(0, fark);
-  const malikZemin = dukkanToplam + zeminDaireleri.reduce((t, b) => t + (verilen.get(b.no) ?? 0), 0);
-  const zeminBos = Math.max(0, katKapasitesi - giris - malikZemin);
-  const zeminAdayi = g.kurgu.zeminArtaniDukkan ? Math.min(artik, zeminBos) : 0;
-  const muteahhitDukkan = zeminAdayi >= EN_KUCUK_ZEMIN ? zeminAdayi : 0;
-  artik -= muteahhitDukkan;
-  // Büyütme: önce tam müteahhit katları eşit büyür, sonra karma kattaki müteahhit daireleri
-  const katBuyume = katKuculme < 0 ? katKuculme : muteahhitKatSayisi > 0 ? Math.min(artik / muteahhitKatSayisi, Math.max(0, katKapasitesi - katEmsal)) : 0;
-  artik -= Math.max(0, katBuyume) * muteahhitKatSayisi;
   const karmaMalik = ustDaireler.length - (malikKatSayisi - 1) * kd;
-  const karmaBuyume = karmaSayisi > 0 ? Math.min(artik, Math.max(0, katKapasitesi - (karmaMalik + karmaSayisi) * tipEmsal)) : 0;
-  artik -= karmaBuyume;
-  const yerlesmeyen = artik > EPS ? artik : 0;
-  if (yerlesmeyen) {
-    uyarilar.push({ seviye: "uyari", metin: `${fmt(yerlesmeyen)} m² emsal bu kurguda hiçbir kata sığmıyor ve boşa gidiyor; alternatifler tablosundan başka bir kurgu seçin.` });
-  }
-  const zeminKalan = zeminBos - muteahhitDukkan;
-  if (muteahhitKatSayisi > 0 && zeminKalan >= tipEmsal && tipEmsal > 0) {
-    uyarilar.push({ seviye: "uyari", metin: `Zemin katta ${fmt(zeminKalan)} m² emsallik yer boş kalıyor; müteahhit bölümlerinden biri zemine alınıp bina alçaltılabilir.` });
-  }
-  if (katBuyume > katEmsal * 0.03) {
-    uyarilar.push({ seviye: "uyari", metin: `Müteahhit katları malik katlarından ${fmt(katBuyume)} m² emsal daha büyük; üst katların taşması çıkma sınırı ve taşıyıcı sistem için çizimde kontrol edilmeli.` });
-  }
+  const cepheler = katCepheleri(kd);
+  const kolon = new Map<YeniBolum, number>();
 
-  // Yeni bağımsız bölümler. Malik dairelerinin alanı eşleştirmeden sonra
-  // yerleşen malikin hakkına göre yazılır.
+  // Malik katlarının yerleri; alanlar kat plağı belli olunca yazılır
+  const sifir = alanOf(0, k);
   const yeni: YeniBolum[] = [];
   let no = 1;
   for (let i = 0; i < dukkanlar.length; i++) {
     yeni.push({ no: no++, sahip: "malik", tip: "dukkan", kat: 0, cephe: "on", alan: alanOf(dukkanToplam / dukkanlar.length, k) });
   }
-  zeminDaireleri.forEach((b) => {
-    yeni.push({ no: no++, sahip: "malik", tip: "daire", kat: 0, cephe: b.cephe, alan: alanOf(tipEmsal, k) });
-  });
-  const cepheler = katCepheleri(kd);
+  zeminDaireleri.forEach((b) => yeni.push({ no: no++, sahip: "malik", tip: "daire", kat: 0, cephe: b.cephe, alan: sifir }));
   // Karma katta maliklere, eski cephe sayıları tutacak şekilde yer ayrılır
-  const onMalik = ustDaireler.filter((b) => b.cephe === "on").length - (malikKatSayisi - 1) * cepheler.filter((c) => c === "on").length;
+  const onYer = cepheler.filter((c) => c === "on").length;
+  const onMalik = ustDaireler.filter((b) => b.cephe === "on").length - (malikKatSayisi - 1) * onYer;
+  const karmaOn = Math.min(onYer, Math.max(onMalik, karmaMalik - (kd - onYer), 0), karmaMalik);
   for (let kat = 1; kat <= malikKatSayisi; kat++) {
-    if (kat < malikKatSayisi || bosYer === 0) {
-      for (const c of cepheler) yeni.push({ no: no++, sahip: "malik", tip: "daire", kat, cephe: c, alan: alanOf(tipEmsal, k) });
-      continue;
-    }
-    const onYer = cepheler.filter((c) => c === "on").length;
-    const on = Math.min(onYer, Math.max(onMalik, karmaMalik - (kd - onYer), 0), karmaMalik);
-    let kalanOn = on;
-    let kalanArka = karmaMalik - on;
-    let kalanMut = karmaSayisi;
-    for (const c of cepheler) {
-      const malikYeri = c === "on" ? kalanOn-- > 0 : kalanArka-- > 0;
-      if (malikYeri) yeni.push({ no: no++, sahip: "malik", tip: "daire", kat, cephe: c, alan: alanOf(tipEmsal, k) });
-      else if (kalanMut-- > 0) {
-        const dubleks = muteahhitKatSayisi === 0 && catiKullan;
-        yeni.push({
-          no: no++,
-          sahip: "muteahhit",
-          tip: dubleks ? "dubleks" : "daire",
-          kat,
-          cephe: c,
-          alan: alanOf(tipEmsal + karmaBuyume / karmaSayisi + (dubleks ? catiAlani : 0), k),
-          catiAlani: dubleks ? alanOf(catiAlani, k) : undefined,
-        });
-      }
-    }
-  }
-  const mutEmsal = (katEmsal + katBuyume) / km;
-  for (let i = 1; i <= muteahhitKatSayisi; i++) {
-    const dubleks = catiKullan && i === muteahhitKatSayisi;
-    for (const c of katCepheleri(km)) {
-      yeni.push({
-        no: no++,
-        sahip: "muteahhit",
-        tip: dubleks ? "dubleks" : "daire",
-        kat: malikKatSayisi + i,
-        cephe: c,
-        alan: alanOf(mutEmsal + (dubleks ? catiAlani : 0), k),
-        catiAlani: dubleks ? alanOf(catiAlani, k) : undefined,
-      });
-    }
-  }
-  const zeminTicaret = g.kurgu.zeminTicaret !== false;
-  if (muteahhitDukkan > EPS) {
-    const adet = zeminTicaret ? 1 : Math.max(1, Math.round(muteahhitDukkan / Math.max(tipEmsal, 1)));
-    for (let i = 0; i < adet; i++) {
-      yeni.push({ no: no++, sahip: "muteahhit", tip: zeminTicaret ? "dukkan" : "daire", kat: 0, cephe: zeminTicaret ? "on" : "arka", alan: alanOf(muteahhitDukkan / adet, k) });
-    }
+    const karma = kat === malikKatSayisi && bosYer > 0;
+    let on = karmaOn;
+    let arka = karmaMalik - karmaOn;
+    cepheler.forEach((c, i) => {
+      const malik = !karma || (c === "on" ? on-- > 0 : arka-- > 0);
+      const y: YeniBolum = { no: no++, sahip: malik ? "malik" : "muteahhit", tip: "daire", kat, cephe: c, alan: sifir };
+      kolon.set(y, i);
+      yeni.push(y);
+    });
   }
 
-  // Adım 5: eşleştirme; ardından malik dairelerine hakları yazılır
+  // Adım 5: eşleştirme. Cephe korunur; aynı cephede birden fazla kolon varsa
+  // benzer haklar aynı kolonda toplanır, kolon içinde kat sırası korunur.
   const ciftler = eslestir(g.mevcut, yeni, (eski, y) => ({ eski, y }), (b) => zeminDaireleri.includes(b));
-  for (const { eski, y } of ciftler) {
-    y.alan = alanOf(eski.kullanim === "daire" ? (verilen.get(eski.no) ?? tipEmsal) : dukkanEmsal(eski), k);
+  const hakki = (b: MevcutBolum) => alan.get(b.no) ?? 0;
+  for (const c of ["on", "arka"] as const) {
+    const grup = ciftler.filter((x) => kolon.has(x.y) && x.y.cephe === c);
+    const kolonlar = [...new Set(grup.map((x) => kolon.get(x.y)!))].sort((a, b) => a - b);
+    if (kolonlar.length < 2 || grup.every((x) => Math.abs(hakki(x.eski) - hakki(grup[0].eski)) < EPS)) continue;
+    const yerler = new Map(kolonlar.map((i) => [i, grup.map((x) => x.y).filter((y) => kolon.get(y) === i).sort((a, b) => a.kat - b.kat)]));
+    const eskiler = grup.map((x) => x.eski).sort((a, b) => hakki(b) - hakki(a) || a.kat - b.kat || a.no - b.no);
+    const yeniYer = new Map<MevcutBolum, YeniBolum>();
+    let bas = 0;
+    for (const i of kolonlar) {
+      const l = yerler.get(i)!;
+      eskiler.slice(bas, bas + l.length).sort((a, b) => a.kat - b.kat || a.no - b.no).forEach((b, j) => yeniYer.set(b, l[j]));
+      bas += l.length;
+    }
+    for (const x of grup) x.y = yeniYer.get(x.eski)!;
+  }
+
+  // Kolonun dairesi, o kolondaki maliklerin ortalama hakkıdır; her normal katta aynıdır.
+  // Böylece bütün normal katlar tek bir kat plağına oturur, çıkma doğmaz (m.5/30-b).
+  const kolonAlani = cepheler.map((_, i) => {
+    const l = ciftler.filter((x) => kolon.get(x.y) === i).map((x) => hakki(x.eski));
+    return l.length ? l.reduce((t, x) => t + x, 0) / l.length : tipEmsal;
+  });
+  const tipAlan = (eski: MevcutBolum, y: YeniBolum) => (kolon.has(y) ? kolonAlani[kolon.get(y)!] : hakki(eski));
+  const plak = malikKatSayisi > 0 ? kolonAlani.reduce((t, x) => t + x, 0) : kd * tipEmsal;
+  const karmaAlan = yeni.filter((b) => b.sahip === "muteahhit").reduce((t, b) => t + kolonAlani[kolon.get(b)!], 0);
+
+  // Müteahhit katları: malik katıyla aynı plakta, payının yettiği ve yençokun izin verdiği kadar
+  const katLimiti = Math.max(0, g.parsel.yencok - 1 - malikKatSayisi);
+  const catiUst = (n: number) => (n > 0 ? plak / km : bosYer > 0 ? karmaAlan / bosYer : 0);
+  const catiIst = (n: number) => (g.kurgu.catiDubleks ? Math.min(g.kurgu.catiAlani || 0, catiUst(n)) : 0);
+  const catiYeri = (n: number) => (n > 0 ? km : bosYer);
+  const gerek = (n: number) => karmaAlan + n * plak + catiIst(n) * catiYeri(n);
+  let muteahhitKatSayisi = 0;
+  while (plak > 0 && muteahhitKatSayisi < katLimiti && gerek(muteahhitKatSayisi + 1) <= muteahhitPayi + EPS) muteahhitKatSayisi++;
+  let catiSayisi = catiYeri(muteahhitKatSayisi);
+  let kalan = muteahhitPayi - karmaAlan - muteahhitKatSayisi * plak;
+  let cati = Math.min(Math.max(0, kalan), catiIst(muteahhitKatSayisi) * catiSayisi);
+  if (!catiSayisi || cati / catiSayisi < EN_KUCUK_CATI) cati = 0;
+  kalan -= cati;
+  const ilkArtan = Math.abs(kalan) < EPS ? 0 : kalan;
+
+  // Bir katın taşıyabileceği emsal: TAKS ve bahçelerden kalan oturumun küçüğü (m.20/3)
+  const kapasite = (n: number) => Math.min(tabanAlani, oturumHesabi(g.parsel, 1 + malikKatSayisi + n)?.alan ?? Infinity) / k.brutEmsal;
+  const malikZemin = dukkanToplam + zeminDaireleri.reduce((t, b) => t + hakki(b), 0);
+  let katKapasitesi = kapasite(muteahhitKatSayisi);
+  let oran = 1;
+  const mutZemin = { dukkan: 0, daire: 0 };
+  const zeminBos = () => Math.max(0, katKapasitesi - giris - malikZemin - mutZemin.dukkan - mutZemin.daire);
+  const normalAlan = () => (malikKatSayisi + muteahhitKatSayisi) * plak;
+  const enKucukDaire = EN_KUCUK_DAIRE_NET / (k.brutEmsal * k.netBrut);
+  const catiSinir = () => Math.min(catiSayisi * catiUst(muteahhitKatSayisi), CATI_ORANI * plak * oran);
+  /** Bir kat fazla yapmak için bütün normal katların küçülme oranı */
+  const katOrani = () => 1 - (gerek(muteahhitKatSayisi + 1) - muteahhitPayi) / (normalAlan() + plak);
+  const pay = (x: number) => `%${fmt(x * 100, 1)}`;
+
+  const neden: Record<ArtanYolu, () => string | undefined> = {
+    sat: () => (normalAlan() <= 0 || katKapasitesi - plak * oran < 0.05 ? `Katlar zaten ${fmt(katKapasitesi * k.brutEmsal, 0)} m² brütlük kat sınırında; daireler büyütülemez.` : undefined),
+    dukkan: () =>
+      g.kurgu.zeminTicaret === false
+        ? "Zeminde ticaret izni yok olarak işaretlendi."
+        : kalan < EN_KUCUK_DUKKAN
+          ? `Artan alan ayrı bir dükkân için küçük; en az ${EN_KUCUK_DUKKAN} m² emsal gerekir.`
+          : zeminBos() < EN_KUCUK_DUKKAN
+            ? `Zeminde yalnızca ${fmt(zeminBos(), 0)} m² emsallik yer var.`
+            : undefined,
+    zeminDaire: () => (Math.min(kalan, zeminBos()) < enKucukDaire - EPS ? `Zemine sığan ${fmt(alanOf(Math.max(0, Math.min(kalan, zeminBos())), k).net, 0)} m² net, bir daire için küçük (en az ${EN_KUCUK_DAIRE_NET} m²).` : undefined),
+    dubleks: () =>
+      !catiSayisi
+        ? "En üst katta müteahhit dairesi yok; çatı katı yalnızca son kattaki daireye bağlanabilir (m.40/7)."
+        : catiSinir() - cati < 0.05
+          ? "Çatı katı, çatı eğimi içinde kalan alanın sınırında."
+          : (cati + Math.min(kalan, catiSinir() - cati)) / catiSayisi < EN_KUCUK_CATI
+            ? `Daire başına ${EN_KUCUK_CATI} m² emsalin altında çatı katı kullanışlı olmaz.`
+            : undefined,
+    kat: () =>
+      muteahhitKatSayisi >= katLimiti
+        ? `Bina yençok sınırında (${g.parsel.yencok} kat).`
+        : katOrani() < 1 - EN_COK_KUCULTME
+          ? `Bir kat daha için bütün dairelerin ${pay(1 - katOrani())} küçülmesi gerekir.`
+          : undefined,
+    kucult: () => (ilkArtan < 0 && 1 + ilkArtan / normalAlan() < 1 - EN_COK_KUCULTME ? `Dairelerin ${pay(-ilkArtan / normalAlan())} küçülmesi gerekir; malik oranını ya da katta daire sayısını değiştirin.` : undefined),
+    birak: () => undefined,
+  };
+  const olanak = Object.fromEntries((Object.keys(neden) as ArtanYolu[]).map((id) => [id, { uygun: !neden[id](), neden: neden[id]() }])) as TeklifSonucu["artan"]["olanak"];
+
+  const yollar = g.kurgu.artan ?? [];
+  if (ilkArtan < 0 && yollar.includes("kucult") && olanak.kucult.uygun) {
+    oran = 1 + ilkArtan / normalAlan();
+    kalan = 0;
+  } else if (ilkArtan > EPS && yollar.includes("kat") && olanak.kat.uygun) {
+    oran = katOrani();
+    muteahhitKatSayisi++;
+    catiSayisi = km;
+    cati = catiIst(muteahhitKatSayisi) * km;
+    kalan = Math.max(0, cati - plak * oran);
+    cati -= kalan;
+    katKapasitesi = kapasite(muteahhitKatSayisi);
+  }
+  for (const yol of yollar) {
+    if (kalan <= EPS || yol === "birak") break;
+    if (yol === "kat" || yol === "kucult" || neden[yol]()) continue;
+    if (yol === "sat") {
+      const al = Math.min(kalan, normalAlan() * (katKapasitesi / plak - oran));
+      oran += al / normalAlan();
+      kalan -= al;
+    } else if (yol === "dubleks") {
+      const al = Math.min(kalan, catiSinir() - cati);
+      cati += al;
+      kalan -= al;
+    } else {
+      const al = Math.min(kalan, zeminBos());
+      mutZemin[yol === "dukkan" ? "dukkan" : "daire"] += al;
+      kalan -= al;
+    }
+  }
+  if (!cati) catiSayisi = 0;
+  const yerlesmeyen = kalan > EPS ? kalan : 0;
+  const oturum = oturumHesabi(g.parsel, 1 + malikKatSayisi + muteahhitKatSayisi);
+  if (kalan < -EPS) {
+    uyarilar.push({ seviye: "hata", metin: `Malik katlarını tamamlamak için ${fmt(-kalan)} m² emsal eksik; son kat yarım kalamaz. Aşağıdaki seçeneklerden birini, malik oranını ya da katta daire sayısını değiştirin.` });
+  } else if (yollar.includes("birak") && yerlesmeyen > KARAR_ESIGI) {
+    uyarilar.push({ seviye: "uyari", metin: `${fmt(yerlesmeyen)} m² emsal seçiminizle kullanılmıyor.` });
+  }
+
+  // Alanlar yazılır
+  for (const y of yeni) if (kolon.has(y)) y.alan = alanOf(kolonAlani[kolon.get(y)!] * oran, k);
+  for (const { eski, y } of ciftler) if (!kolon.has(y)) y.alan = alanOf(eski.kullanim === "daire" ? hakki(eski) : dukkanEmsal(eski), k);
+  for (let i = 1; i <= muteahhitKatSayisi; i++) {
+    for (const c of katCepheleri(km)) {
+      yeni.push({ no: no++, sahip: "muteahhit", tip: "daire", kat: malikKatSayisi + i, cephe: c, alan: alanOf((plak * oran) / km, k) });
+    }
+  }
+  if (cati > EPS) {
+    const sonKat = malikKatSayisi + muteahhitKatSayisi;
+    for (const y of yeni.filter((b) => b.sahip === "muteahhit" && b.kat === sonKat)) {
+      y.tip = "dubleks";
+      y.catiAlani = alanOf(cati / catiSayisi, k);
+      y.alan = alanOf(y.alan.emsal + cati / catiSayisi, k);
+    }
+  }
+  if (mutZemin.dukkan > EPS) yeni.push({ no: no++, sahip: "muteahhit", tip: "dukkan", kat: 0, cephe: "on", alan: alanOf(mutZemin.dukkan, k) });
+  if (mutZemin.daire > EPS) {
+    const adet = Math.max(1, Math.min(Math.floor(mutZemin.daire / enKucukDaire + EPS), Math.round(mutZemin.daire / Math.max(plak / kd, 1))));
+    for (let i = 0; i < adet; i++) yeni.push({ no: no++, sahip: "muteahhit", tip: "daire", kat: 0, cephe: "arka", alan: alanOf(mutZemin.daire / adet, k) });
+  }
+
+  const toplamVerilen = ciftler.filter((c) => c.eski.kullanim === "daire").reduce((t, c) => t + c.y.alan.emsal, 0);
+  const malikToplam = dukkanToplam + toplamVerilen;
+  const muteahhitToplam = paylasilan - malikToplam;
+  if (!(g.paylasim.m2FiyatNet && g.paylasim.m2FiyatNet > 0) && Math.abs(oran - 1) > 1e-6) {
+    uyarilar.push({ seviye: "hata", metin: "Kat plağı değiştiği için malikler m² alıyor ya da iade ediyor; bedeli hesaplamak için m² satış fiyatını girin." });
   }
 
   const fiyat = g.paylasim.m2FiyatNet ?? 0;
@@ -361,8 +406,10 @@ export function hesapla(g: TeklifGirdisi): TeklifSonucu {
   const eslesmeler: Eslesme[] = ciftler.map(({ eski, y }) => {
     const daire = eski.kullanim === "daire";
     const h = daire ? (hak.get(eski.no) ?? 0) : dukkanEmsal(eski);
-    const alinan = alanOf(daire ? (alan.get(eski.no) ?? 0) - h : 0, k);
-    const tipFarki = daire ? alanOf((verilen.get(eski.no) ?? 0) - (alan.get(eski.no) ?? 0), k).net : 0;
+    // Kat plağının büyümesi (küçülmesi) de m² alışı (iadesi) olarak malikin hesabına yazılır
+    const taban = daire ? tipAlan(eski, y) : h;
+    const alinan = alanOf(daire ? (alan.get(eski.no) ?? 0) - h + (y.alan.emsal - taban) : 0, k);
+    const tipFarki = daire ? alanOf(taban - (alan.get(eski.no) ?? 0), k).net : 0;
     const eskiNet = eskiNetOf(eski, k);
     const agirlik = daire ? (w.get(eski.no) ?? 0) : 0;
     return {
@@ -396,14 +443,12 @@ export function hesapla(g: TeklifGirdisi): TeklifSonucu {
   }
   const minik = yeni.filter((b) => b.tip !== "dukkan" && b.alan.net < 40).length;
   if (minik) uyarilar.push({ seviye: "uyari", metin: `${minik} yeni daire 40 m² netin altında; bu bölgede kullanışlı bir daire planı çıkması zor.` });
-  if (g.paylasim.tipleme && eslesmeler.some((e) => Math.abs(e.tipFarki) > 0.05) && !(fiyat > 0)) {
+  if (eslesmeler.some((e) => Math.abs(e.tipFarki) > 0.05) && !(fiyat > 0)) {
     uyarilar.push({ seviye: "uyari", metin: "Daire tipine yuvarlama farkı var; parayla denkleştirmek için m² satış fiyatını girin." });
   }
-  // Aynı kolondaki malik daireleri üst üste gelmiyorsa tip kat bozulur
-  const imza = (kat: number) => yeni.filter((b) => b.kat === kat && b.sahip === "malik").map((b) => `${b.cephe}${b.alan.net.toFixed(1)}`).sort().join("|");
-  const duzenler = new Set(Array.from({ length: Math.max(0, malikKatSayisi - (bosYer ? 1 : 0)) }, (_, i) => imza(i + 1)));
-  if (duzenler.size > 1) {
-    uyarilar.push({ seviye: "uyari", metin: `Malik katlarında ${duzenler.size} farklı kat düzeni oluşuyor; büyük ve küçük daireler üst üste gelmiyor, mimar taşıyıcı sistemi kontrol etmeli.` });
+  const buyukFark = eslesmeler.filter((e) => Math.abs(e.tipFarki) > 0.15 * e.yeni.alan.net);
+  if (buyukFark.length) {
+    uyarilar.push({ seviye: "uyari", metin: `${buyukFark.length} malikin dairesi, kolonlar üst üste gelsin diye hakkından %15'ten fazla farklı büyüklükte (BB ${buyukFark.map((e) => e.eski.no).join(", ")}). Katta daire sayısını değiştirmek farkı azaltabilir.` });
   }
   if (g.ticari.yarisiBizden) {
     const eskiBrut = g.parsel.mevcutIskan && g.parsel.mevcutIskan > 0 ? g.parsel.mevcutIskan : g.mevcut.reduce((t, b) => t + (b.brut > 0 ? b.brut : eskiNetOf(b, k) / k.netBrut), 0);
@@ -421,7 +466,8 @@ export function hesapla(g: TeklifGirdisi): TeklifSonucu {
   const zeminTanim = [
     dukkanlar.length && `${dukkanlar.length} dükkân`,
     zeminDaireleri.length && `${zeminDaireleri.length} daire`,
-    muteahhitDukkan > EPS && (zeminTicaret ? "müteahhit dükkânı" : "müteahhit dairesi"),
+    mutZemin.dukkan > EPS && "müteahhit dükkânı",
+    mutZemin.daire > EPS && "müteahhit dairesi",
     giris > 0 && "giriş holü",
   ].filter(Boolean).join(", ");
   katlar.push({ kat: 0, ad: "Zemin", emsal: zeminEmsal, brut: zeminEmsal * k.brutEmsal, bolumler: zeminTanim });
@@ -438,34 +484,27 @@ export function hesapla(g: TeklifGirdisi): TeklifSonucu {
       .filter(Boolean);
     katlar.push({ kat, ad: `${kat}. kat`, emsal, brut: emsal * k.brutEmsal, bolumler: adlar.join(", ") });
   }
-  if (catiKullan) {
+  if (cati > EPS) {
     katlar.push({ kat: enUst + 1, ad: "Çatı", emsal: cati, brut: cati * k.brutEmsal, bolumler: `${catiSayisi} dubleks üst kat` });
   }
   if (kule > 0) katlar.push({ kat: enUst + 2, ad: "Kule", emsal: kule, brut: kule * k.brutEmsal, bolumler: "merdiven ve asansör kulesi" });
   const kullanilanEmsal = katlar.reduce((s, r) => s + r.emsal, 0);
 
   // Kontroller
-  if (kullanilanEmsal > E + EPS) uyarilar.push({ seviye: "hata", metin: `Kullanılan emsal (${fmt(kullanilanEmsal)}) emsal hakkını (${fmt(E)}) aşıyor.` });
-  const sinir = oturum && oturum.alan < tabanAlani ? `çekme sonrası oturum (${fmt(oturumAlani)} m²)` : `taban alanı (${fmt(tabanAlani)} m²)`;
-  for (const r of katlar) {
-    if (r.kat <= enUst && r.emsal > katKapasitesi + EPS) {
-      uyarilar.push({ seviye: "hata", metin: `${r.ad} brütü ${fmt(r.brut)} m²; ${sinir} aşılıyor. Katta daire sayısını ya da daire alanını düşürün.` });
-    }
-  }
   if (oturum && oturum.genislik < 6) uyarilar.push({ seviye: "hata", metin: `Yan bahçelerden sonra bina genişliği ${fmt(oturum.genislik)} m; en az 6 m gerekir.` });
-  const altDaireBrut = catiKullan ? (muteahhitKatSayisi > 0 ? mutEmsal : tipEmsal + karmaBuyume / karmaSayisi) * k.brutEmsal : 0;
-  if (kadikoyMu(g.parsel) && catiKullan && catiAlani < altDaireBrut * 0.35 - EPS) {
+  const catiAlani = catiSayisi ? cati / catiSayisi : 0;
+  const altDaireBrut = catiSayisi ? yeni.filter((b) => b.catiAlani).reduce((t, b) => t + b.alan.brut - b.catiAlani!.brut, 0) / catiSayisi : 0;
+  if (kadikoyMu(g.parsel) && catiSayisi > 0 && catiAlani < altDaireBrut * 0.35 - EPS) {
     uyarilar.push({ seviye: "uyari", metin: `Çatı katı ${fmt(catiAlani)} m²; Kadıköy plan notu 42/k iki meyilli çatı yapılmazsa alt dairenin brütünün en az %35'ini (${fmt(altDaireBrut * 0.35)} m²) emsale saydırıyor. Belediyeden teyit edin.` });
   }
   if (g.parsel.mevcutIskan && g.parsel.mevcutIskan > E * k.brutEmsal + EPS) {
     uyarilar.push({ seviye: "uyari", metin: `Eski ruhsattaki iskân alanı (${fmt(g.parsel.mevcutIskan)} m²) yeni planın brütünden (${fmt(E * k.brutEmsal)} m²) büyük; riskli yapı plan notu (15.12.2025) eski alanla yapım hakkı verebilir. Belediyeden teyit edin.` });
   }
   if (!ortakEmsal) uyarilar.push({ seviye: "uyari", metin: "Giriş holü ve merdiven kulesi emsali girilmemiş; paylaşılan alan olduğundan yüksek görünür." });
-  if (1 + enUst > g.parsel.yencok) uyarilar.push({ seviye: "hata", metin: `Kat adedi (${1 + enUst}) yençok sınırını (${g.parsel.yencok}) aşıyor.` });
-
   const ort = (x: number) => (nD ? x / nD : 0);
+  const esitDaireler = eslesmeler.filter((e) => e.eski.kullanim === "daire").every((e) => Math.abs(e.yeni.alan.emsal - toplamVerilen / Math.max(nD, 1)) < EPS);
   const toplamAlinanEmsal = Math.abs(toplamVerilen - toplamHak) < EPS ? 0 : toplamVerilen - toplamHak;
-  return {
+  const sonuc: TeklifSonucu = {
     arsaEsas,
     tabanAlani,
     emsalHakki: E,
@@ -483,19 +522,63 @@ export function hesapla(g: TeklifGirdisi): TeklifSonucu {
     sonMalikOrani: malikToplam / paylasilan,
     malikKatSayisi,
     muteahhitKatSayisi,
-    muteahhitDukkan,
+    muteahhitDukkan: mutZemin.dukkan + mutZemin.daire,
     ortakEmsal,
+    katPlagi: plak * oran,
+    catiEmsal: cati,
+    artan: { ilk: ilkArtan, kararBekleyen: yerlesmeyen > KARAR_ESIGI && !yollar.includes("birak") ? yerlesmeyen : 0, olanak },
     katKapasitesi,
     oturum,
     yerlesmeyen,
-    karmaKat: karmaSayisi > 0 ? malikKatSayisi : undefined,
+    karmaKat: bosYer > 0 ? malikKatSayisi : undefined,
     gereksinim: gereksinimHesabi(g.parsel, yeni),
     kullanilanEmsal,
     yeniBolumler: yeni,
     eslesmeler,
     katlar,
+    kurallar: [],
     uyarilar,
   };
+  sonuc.kurallar = denetle(g, sonuc);
+  for (const r of sonuc.kurallar) if (r.durum === "ihlal") uyarilar.push({ seviye: "hata", metin: `${r.aciklama} (${r.madde})` });
+  return sonuc;
+}
+
+/**
+ * Artan (ya da eksik) emsal için uygulanabilir yollar. Her satır, seçilirse çıkacak
+ * binanın gerçek hesabıdır; imara sığmayan yol nedeni ile kapalı döner.
+ */
+export function artanSecenekleri(g: TeklifGirdisi, s: TeklifSonucu): ArtanSecenek[] {
+  const secili = g.kurgu.artan ?? [];
+  const dene = (artan: ArtanYolu[]) => hesapla({ ...g, kurgu: { ...g.kurgu, artan } });
+  const bos = dene(["birak"]);
+  const toplamDeger = (x: TeklifSonucu) => muteahhitDegeri(g, x) + x.toplamBedel;
+  const temel = toplamDeger(bos);
+  const ekle = s.artan.kararBekleyen > 0 ? secili.filter((x) => x !== "birak") : [];
+  const yollar: ArtanYolu[] = s.artan.ilk < 0 ? ["kucult"] : ["sat", "dukkan", "zeminDaire", "dubleks", "kat", "birak"];
+  return yollar.map((id) => {
+    const acik = secili.includes(id);
+    const o = s.artan.olanak[id];
+    const y = acik ? s : dene([...ekle, id]);
+    const once = ekle.length && !acik ? s.yerlesmeyen : s.artan.ilk;
+    const yetersiz = !acik && id !== "birak" && id !== "kucult" && id !== "kat" && once - y.yerlesmeyen < EPS;
+    return {
+      id,
+      secili: acik,
+      uygun: o.uygun && !yetersiz,
+      neden: o.neden ?? (yetersiz ? "Kalan alan bu yol için yetersiz." : undefined),
+      kullanilan: y.kullanilanEmsal - bos.kullanilanEmsal,
+      kalan: y.yerlesmeyen,
+      malikNet: y.toplamAlinan.net - bos.toplamAlinan.net,
+      malikBedel: y.toplamBedel - bos.toplamBedel,
+      muteahhitNet: y.yeniBolumler.filter((b) => b.sahip === "muteahhit").reduce((t, b) => t + b.alan.net, 0) - bos.yeniBolumler.filter((b) => b.sahip === "muteahhit").reduce((t, b) => t + b.alan.net, 0),
+      malikDaireNet: y.malikDaire.net,
+      zeminNet: alanOf(y.muteahhitDukkan, g.katsayilar).net,
+      catiNet: alanOf(y.catiEmsal, g.katsayilar).net,
+      toplamKat: 1 + y.malikKatSayisi + y.muteahhitKatSayisi,
+      deger: toplamDeger(y) - temel,
+    };
+  });
 }
 
 /** Müteahhit bölümlerinin satış değeri: net × fiyat × konum katsayısı (kat başına artış şerefiyedeki gibi). */
@@ -537,7 +620,7 @@ export function alternatifler(g: TeklifGirdisi): Alternatif[] {
           daireSayisi: d.length,
           ortNet: d.length ? d.reduce((t, b) => t + b.alan.net, 0) / d.length : 0,
           yerlesmeyen: s.yerlesmeyen,
-          deger: muteahhitDegeri(g, s),
+          deger: muteahhitDegeri(g, s) + s.toplamBedel + alanOf(s.artan.kararBekleyen, g.katsayilar).net * (g.satis?.konutNet || g.paylasim.m2FiyatNet || 0),
           cepheDegisen: s.eslesmeler.filter((e) => e.cepheDegisti).length,
           secili: kattaDaire === g.kurgu.kattaDaire && mk === simdiki && catiDubleks === g.kurgu.catiDubleks,
         });
@@ -644,6 +727,7 @@ export function yapiHesabi(g: TeklifGirdisi): YapiHesabi {
   if (p.en && p.boy && Math.abs((p.en * p.boy) / (p.tapuAlani - p.terk) - 1) > 0.03) {
     uyarilar.push({ seviye: "uyari", metin: `Cephe × derinlik ${fmt(p.en * p.boy)} m², net parsel ${fmt(p.tapuAlani - p.terk)} m². Parsel dikdörtgen değilse oturum yalnızca yaklaşıktır.` });
   }
+  for (const r of parselKurallari(p)) if (r.durum === "uyari") uyarilar.push({ seviye: "uyari", metin: `${r.ad} ${r.deger}, ${r.sinir} olmalı (${r.madde}). ${r.aciklama}` });
   if (!p.en || !p.boy) uyarilar.push({ seviye: "uyari", metin: "Parsel cephesi ve derinliği girilmedi; bahçe mesafelerinin binayı daraltıp daraltmadığı denetlenemiyor." });
   if (!giris && !kule) uyarilar.push({ seviye: "uyari", metin: "Giriş holü ve merdiven kulesi emsali girilmemiş; paylaşılan alan olduğundan yüksek görünür." });
 
@@ -672,11 +756,13 @@ export function onerilenKattaDaire(g: TeklifGirdisi): number {
   let secim = 2;
   let puan: number[] = [];
   for (const n of [1, 2, 3, 4, 5, 6, 8]) {
-    const s = hesapla({ ...g, kurgu: { ...g.kurgu, kattaDaire: n } });
+    // Artan alan için henüz karar verilmediyse sığıp sığmadığı kat plağını büyüterek sınanır
+    const s = hesapla({ ...g, kurgu: { ...g.kurgu, kattaDaire: n, artan: g.kurgu.artan ?? ["sat"] } });
     const x = [
       s.uyarilar.filter((u) => u.seviye === "hata").length,
       Math.round(s.yerlesmeyen),
       s.eslesmeler.filter((e) => e.cepheDegisti).length,
+      s.eslesmeler.filter((e) => Math.abs(e.tipFarki) > 0.15 * e.yeni.alan.net).length,
       Math.abs(n - eski),
     ];
     const ilk = puan.findIndex((v, i) => v !== x[i]);

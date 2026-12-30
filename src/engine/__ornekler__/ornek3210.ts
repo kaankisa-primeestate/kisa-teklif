@@ -26,7 +26,7 @@ export const ornek3210: TeklifGirdisi = {
     nizam: "Ayrık",
   },
   mevcut: mevcutUret({ zeminDukkan: 3, dukkanBrut: 40, zeminDaire: 1, ustKat: 9, kattaDaire: 2, daireBrut: 100 }),
-  kurgu: { kattaDaire: 2, catiDubleks: true, catiAlani: 30, zeminArtaniDukkan: true, malikDukkanEmsal: 40 },
+  kurgu: { kattaDaire: 2, catiDubleks: true, catiAlani: 30, artan: ["dukkan", "dubleks"], malikDukkanEmsal: 40 },
   paylasim: { malikOrani: 0.6, hedefNet: 90, m2FiyatNet: 220000 },
   katsayilar: { brutEmsal: 1.3, netBrut: 0.8 },
   ticari: {

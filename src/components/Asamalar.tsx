@@ -1,7 +1,9 @@
 import { ArrowRight, Building2, ClipboardList, FileSearch } from "lucide-react";
 import { useMemo } from "react";
 import { enYuksekMalikOrani, fizibilite, fmt, oranTablosu, tl } from "@/engine/hesap";
-import type { Alan, MevcutBolum, TeklifGirdisi, TeklifSonucu, Uyari, YapiHesabi } from "@/engine/types";
+import ArtanAlan from "./ArtanAlan";
+import Denetim from "./Denetim";
+import type { Alan, MevcutBolum, TeklifGirdisi, TeklifSonucu, Uyari, YapiHesabi, ArtanYolu } from "@/engine/types";
 import { binaOzeti } from "@/engine/bina";
 import { EskiKesit, KatPlanlari, Kesit, Lejant, Vaziyet, katAdi } from "./Cizimler";
 import { degisimYaz } from "./TeklifDosyasi";
@@ -209,8 +211,11 @@ export function AsamaBina({ g, eksik, net }: { g: TeklifGirdisi; eksik: string[]
   );
 }
 
+/** Eksi değer malikin müteahhide bıraktığı alanı ve aldığı parayı gösterir */
+const isaretsizEksi = (x: number, d: number) => `${x < 0 ? "−" : ""}${fmt(Math.abs(x), d)}`;
+
 /** 3. aşama sonucu */
-export function AsamaPaylasim({ g, s, children }: { g: TeklifGirdisi; s: TeklifSonucu; children: React.ReactNode }) {
+export function AsamaPaylasim({ g, s, sec, children }: { g: TeklifGirdisi; s: TeklifSonucu; sec: (l: ArtanYolu[]) => void; children: React.ReactNode }) {
   const k = g.katsayilar;
   const netOf = (e: number) => e * k.brutEmsal * k.netBrut;
   const malikNet = netOf(s.malikToplam);
@@ -218,7 +223,7 @@ export function AsamaPaylasim({ g, s, children }: { g: TeklifGirdisi; s: TeklifS
   const d = s.eslesmeler.filter((e) => e.eski.kullanim === "daire");
   const eski = d.reduce((t, e) => t + e.eskiNet, 0);
   const yeni = d.reduce((t, e) => t + e.yeni.alan.net, 0);
-  const satis = s.toplamBedel > 0;
+  const satis = Math.abs(s.toplamAlinan.net) > 0.05;
   const tip = s.eslesmeler.some((e) => Math.abs(e.tipFarki) > 0.05);
   const pay = s.malikToplam / (s.malikToplam + s.muteahhitToplam);
   const f = useMemo(() => fizibilite(g, s), [g, s]);
@@ -231,6 +236,7 @@ export function AsamaPaylasim({ g, s, children }: { g: TeklifGirdisi; s: TeklifS
   return (
     <>
       <Uyarilar l={s.uyarilar} />
+      {(Math.abs(s.artan.ilk) > 2 || s.artan.kararBekleyen > 0) && <ArtanAlan g={g} s={s} sec={sec} />}
       <Kart baslik="Net alan paylaşımı">
         <div className="grid gap-3">
           <div className="flex h-2.5 gap-1" role="img" aria-label={`Malikler yüzde ${fmt(pay * 100, 1)}, müteahhit yüzde ${fmt(100 - pay * 100, 1)}`}>
@@ -257,7 +263,7 @@ export function AsamaPaylasim({ g, s, children }: { g: TeklifGirdisi; s: TeklifS
         </div>
         {satis && (
           <Not>
-            Anlaşma oranı %{fmt(g.paylasim.malikOrani * 100, 1)}. Malikler {fmt(s.toplamAlinan.net, 0)} m² neti {tl(s.toplamBedel)} karşılığında satın alınca pay yukarıdaki orana çıkıyor.
+            Anlaşma oranı %{fmt(g.paylasim.malikOrani * 100, 1)}. {s.toplamAlinan.net > 0 ? <>Malikler {fmt(s.toplamAlinan.net, 1)} m² neti {tl(s.toplamBedel)} karşılığında satın alınca pay yukarıdaki orana çıkıyor.</> : <>Malikler {fmt(-s.toplamAlinan.net, 1)} m² neti {tl(-s.toplamBedel)} karşılığında müteahhide bırakınca pay yukarıdaki orana iniyor.</>}
           </Not>
         )}
         <Rakamlar
@@ -274,9 +280,11 @@ export function AsamaPaylasim({ g, s, children }: { g: TeklifGirdisi; s: TeklifS
         </Not>
       </Kart>
 
+      <Denetim l={s.kurallar} />
+
       <Kart baslik="Dağılım şeması">
         <div className="cizimkap">
-          <Kesit g={g} s={s} eskiler />
+          <Kesit s={s} eskiler />
           <Lejant />
         </div>
       </Kart>
@@ -321,8 +329,8 @@ export function AsamaPaylasim({ g, s, children }: { g: TeklifGirdisi; s: TeklifS
                     <td className="r">
                       <b>{degisimYaz(e.degisim)}</b>
                     </td>
-                    {satis && <td className="r">{e.alinan.net > 0.005 ? fmt(e.alinan.net, 1) : "—"}</td>}
-                    {satis && <td className="r">{e.bedel > 1 ? Math.round(e.bedel).toLocaleString("tr-TR") : "—"}</td>}
+                    {satis && <td className="r">{Math.abs(e.alinan.net) > 0.05 ? isaretsizEksi(e.alinan.net, 1) : "—"}</td>}
+                    {satis && <td className="r">{Math.abs(e.bedel) > 1 ? isaretsizEksi(e.bedel, 0) : "—"}</td>}
                     {tip && <td className="r">{Math.abs(e.tipFarki) > 0.05 ? `${e.tipFarki > 0 ? "+" : "−"}${fmt(Math.abs(e.tipFarki), 1)}` : "—"}</td>}
                     {tip && <td className="r">{Math.abs(e.tipBedel) > 1 ? `${e.tipBedel > 0 ? "+" : "−"}${Math.abs(Math.round(e.tipBedel)).toLocaleString("tr-TR")}` : "—"}</td>}
                   </tr>
@@ -331,7 +339,7 @@ export function AsamaPaylasim({ g, s, children }: { g: TeklifGirdisi; s: TeklifS
             </tbody>
           </Tablo>
         {s.eslesmeler.some((e) => e.eskiNetTahmin) && <Not>* Brütten tahmin.</Not>}
-        {tip && <Not>Tip farkında + işaretli malik öder, − işaretli malik alır; toplamı sıfırdır.</Not>}
+        {tip && <Not>Tip farkı, dairelerin her katta üst üste gelmesi için ortak ölçüye yuvarlanmasından doğar; + işaretli malik öder, − işaretli malik alır; toplamı sıfırdır.</Not>}
       </Kart>
 
       <Kart baslik="Oranın sınanması">

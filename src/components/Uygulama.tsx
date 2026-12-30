@@ -2,11 +2,11 @@
 
 import { ArrowLeft, ArrowRight, Building2, Check, Download, FilePlus2, FileText, LandPlot, PieChart, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { alternatifler, eskiNetOf, hesapla, onerilenKattaDaire, yapiHesabi } from "@/engine/hesap";
+import { alternatifler, eskiNetOf, fmt, hesapla, onerilenKattaDaire, yapiHesabi } from "@/engine/hesap";
 import { listedenTarif, listeyiYenile } from "@/engine/bina";
 import { bosGirdi, eksik1, eksik2, eksik3, eksikDosya } from "@/engine/bos";
 import type { ImarOkuma } from "@/engine/imarOku";
-import type { AlanKaynagi, Dagitim, MevcutBolum, Parsel, Serefiye, TeklifGirdisi } from "@/engine/types";
+import type { AlanKaynagi, Dagitim, MevcutBolum, Parsel, Serefiye, TeklifGirdisi, Uyari } from "@/engine/types";
 import { Metin, Onay, Sayi, Secim, var_, type Kontrol } from "./Alanlar";
 import { Acilir, Dugme, GIRDI, Izgara, Kart, Not, Tablo, Uyarilar, cx } from "./ui";
 import { AsamaBina, AsamaPaylasim, AsamaYapi, Bekliyor } from "./Asamalar";
@@ -117,7 +117,13 @@ export default function Uygulama() {
   const bolum = (i: number, d: Partial<MevcutBolum>) =>
     up((x) => ({ ...x, mevcut: x.mevcut.map((b, j) => (j === i ? { ...b, ...d, elle: [...new Set([...(b.elle ?? []), ...(Object.keys(d) as (keyof MevcutBolum)[])])] } : b)) }));
   const ser = g.paylasim.serefiye;
-  const hatalar = s ? s.uyarilar.filter((u) => u.seviye === "hata") : [];
+  // Artan alana karar verilmeden teklif dosyası çıkmaz
+  const hatalar: Uyari[] = s
+    ? [
+        ...s.uyarilar.filter((u) => u.seviye === "hata"),
+        ...(s.artan.kararBekleyen > 0 ? [{ seviye: "hata" as const, metin: `Artan ${fmt(s.artan.kararBekleyen, 1)} m² emsalin nasıl kullanılacağı 3. aşamada seçilmeli.` }] : []),
+      ]
+    : [];
 
   const gecis = (a: number, ad: string) => {
     const engel = eksik.slice(0, a).reduce((t, x) => t + x.length, 0);
@@ -243,7 +249,7 @@ export default function Uygulama() {
             <Sayi ad="Yençok" birim="kat" adim="1" deger={g.parsel.yencok} kontrol={kt("yencok")} set={(v) => P("yencok")(n(v))} zorunlu />
                 </Izgara>
               </Kart>
-              <Kart baslik="Ölçüler ve bahçe mesafeleri" aciklama="İsteğe bağlı. Girilirse binanın parsele sığıp sığmadığı denetlenir.">
+              <Kart baslik="Ölçüler ve bahçe mesafeleri" aciklama="Binanın bahçe mesafelerine uyup uymadığı bu ölçülerle denetlenir. Teklif dosyası için parsel cephesi ve derinliği gerekir.">
                 <Izgara>
             <Sayi ad="Ön bahçe" birim="m" deger={g.parsel.cekmeOn} kontrol={kt("cekmeOn")} set={P("cekmeOn")} />
             <Sayi ad="Yan bahçe" birim="m" deger={g.parsel.cekmeYan} kontrol={kt("cekmeYan")} set={P("cekmeYan")} />
@@ -251,7 +257,10 @@ export default function Uygulama() {
             <Sayi ad="Parsel cephesi" birim="m" deger={g.parsel.en} set={P("en")} />
             <Sayi ad="Parsel derinliği" birim="m" deger={g.parsel.boy} set={P("boy")} />
             <Sayi ad="Eski ruhsat iskân alanı" birim="m²" deger={g.parsel.mevcutIskan} set={P("mevcutIskan")} />
+            <Sayi ad="Kat yüksekliği" birim="m" bosken="3" ipucu="En çok 3,60" deger={g.parsel.katYuksekligi} set={P("katYuksekligi")} />
+            <Sayi ad="Zemin yüksekliği" birim="m" bosken="3" ipucu="Dükkânlıysa 4,50'den az" deger={g.parsel.zeminYuksekligi} set={P("zeminYuksekligi")} />
                 </Izgara>
+                <Onay ad="Belediye bahçeyi yapılan kata göre kabul ediyor" ipucu="İşaretsizse bahçeler yençoka göre bırakılır (PAİY m.23/8)" deger={!!g.parsel.bahceYapilanKat} set={P("bahceYapilanKat")} />
               </Kart>
               <Kart baslik="Alan katsayıları" aciklama="Ön çalışma kabulleri. Avan projede ölçülen değerler varsa onları yazın.">
                 <Izgara>
@@ -363,7 +372,6 @@ export default function Uygulama() {
                   set={(v: Dagitim) => Y("dagitim")(v)}
                   secenekler={[["eskiM2", "Eski net alan oranında (aynı yüzde)"], ["arsaPayi", "Arsa payı oranında"], ["esit", "Eşit"]]}
                 />
-                <Onay ad="Benzer daireleri en çok 3 tipte topla" deger={!!g.paylasim.tipleme} set={Y("tipleme")} />
                 <Sayi ad="Küçülme sınırı" birim="%" ipucu="Aşan daireler uyarılır" deger={yuzde(g.paylasim.kuculmeSiniri)} set={(v) => Y("kuculmeSiniri")(v === undefined ? undefined : v / 100)} />
               </Kart>
               <Kart baslik="Malike m² satışı">
@@ -387,8 +395,12 @@ export default function Uygulama() {
                   <Sayi ad="Çatı katı emsal" birim="m²" ipucu="Daire başına" deger={g.kurgu.catiAlani} set={(v) => K("catiAlani")(n(v))} />
                 </Izgara>
                 <Onay ad="En üst müteahhit katı çatı dubleksi olsun" deger={g.kurgu.catiDubleks} set={K("catiDubleks")} />
-                <Onay ad="Artan emsal önce zeminde kullanılsın" deger={g.kurgu.zeminArtaniDukkan} set={K("zeminArtaniDukkan")} />
-                <Onay ad="Zeminde ticaret mümkün" ipucu="Değilse artan alan daire olur" deger={g.kurgu.zeminTicaret !== false} set={K("zeminTicaret")} />
+                <Secim
+                  ad="Zeminde ticaret izni"
+                  deger={g.kurgu.zeminTicaret === undefined ? "bilinmiyor" : g.kurgu.zeminTicaret ? "var" : "yok"}
+                  set={(v) => K("zeminTicaret")(v === "bilinmiyor" ? undefined : v === "var")}
+                  secenekler={[["bilinmiyor", "Henüz teyit edilmedi"], ["var", "Var (plan ya da yol boyu ticaret kararı)"], ["yok", "Yok"]]}
+                />
           <Onay ad="Şerefiye farkını hesapla" ipucu="Kat ve cepheye göre değer farkı" deger={!!ser?.acik} set={(v) => Y("serefiye")({ ...SEREFIYE, ...ser, acik: v })} />
           {ser?.acik && (
             <Izgara>
@@ -453,7 +465,7 @@ export default function Uygulama() {
           {adim === 1 && <AsamaBina g={g} eksik={eksik[1]} net={(b) => eskiNetOf(b, g.katsayilar)} />}
           {adim >= 2 && !s && <Bekliyor eksik={eksik} git={setAdim} adlar={ASAMALAR.map((a) => a.ad)} son={3} />}
           {adim === 2 && s && (
-            <AsamaPaylasim g={h} s={s}>
+            <AsamaPaylasim g={h} s={s} sec={K("artan")}>
               <Alternatifler
                 liste={secenekler}
                 varsayilan={g.satis?.konutNet || g.paylasim.m2FiyatNet}
@@ -465,7 +477,7 @@ export default function Uygulama() {
           {adim === 3 && s && hatalar.length > 0 && (
             <Uyarilar l={hatalar} />
           )}
-          {adim === 3 && s && eksik[3].length === 0 && <TeklifDosyasi g={h} s={s} />}
+          {adim === 3 && s && eksik[3].length === 0 && hatalar.length === 0 && <TeklifDosyasi g={h} s={s} />}
         </main>
       </div>
       </div>

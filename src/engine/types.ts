@@ -32,6 +32,11 @@ export interface Parsel {
   boy?: number;
   /** Eski ruhsat / iskândaki iskâna konu toplam inşaat alanı, m² (riskli yapı plan notu karşılaştırması) */
   mevcutIskan?: number;
+  /** Döşeme üstünden döşeme üstüne, m; boşsa 3,00 */
+  katYuksekligi?: number;
+  zeminYuksekligi?: number;
+  /** Bahçe artışı planın azami katı yerine yapılan kata göre hesaplanır (belediyenin kabulü gerekir, m.23/8) */
+  bahceYapilanKat?: boolean;
 }
 
 /** Adım 2 — Mevcut bağımsız bölüm */
@@ -89,6 +94,13 @@ export interface BinaTarifi {
 /** Eski net alanların dayanağı; küçülme yüzdesinin güvenilirliğini belirler */
 export type AlanKaynagi = "proje" | "roleve" | "beyan";
 
+/**
+ * Artan emsalin kullanım yolları: kat plağını büyütüp maliklere m² satmak, zeminde
+ * dükkân ya da daire, dubleksin çatı katı, daireleri küçültüp bir kat fazla yapmak,
+ * kullanmamak. "kucult" yalnızca alan eksik kaldığında geçerlidir.
+ */
+export type ArtanYolu = "sat" | "dukkan" | "zeminDaire" | "dubleks" | "kat" | "kucult" | "birak";
+
 /** Adım 3 — Yeni bina tercihleri */
 export interface Kurgu {
   kattaDaire: number;
@@ -96,8 +108,8 @@ export interface Kurgu {
   catiDubleks: boolean;
   /** Her dubleksin çatı katı emsal alanı, m² */
   catiAlani: number;
-  /** Müteahhide kalan artık emsal zeminde dükkâna çevrilir */
-  zeminArtaniDukkan: boolean;
+  /** Müteahhide kalan artık (ya da eksik) emsalin kullanım yolları, uygulama sırasıyla. Boşsa karar bekler. */
+  artan?: ArtanYolu[];
   /** Yeni binada malik dükkânı başına emsal alanı, m². Boşsa (NaN) her dükkân eski net alanını korur. */
   malikDukkanEmsal: number;
   /** Bina giriş holünün ve çatıdaki merdiven kulesinin emsale giren alanı, m²; paylaşımdan önce düşülür */
@@ -105,7 +117,7 @@ export interface Kurgu {
   kuleEmsal?: number;
   /** Müteahhit katındaki daire sayısı; boşsa malik katıyla aynı */
   muteahhitKattaDaire?: number;
-  /** Zeminde ticaret mümkün mü; değilse artan zemin alanı müteahhit dairesi olur. Boşsa evet. */
+  /** Zeminde ticaret mümkün mü (plan kararı ya da yol boyu ticaret meclis kararı). Boşsa teyit edilmemiş. */
   zeminTicaret?: boolean;
 }
 
@@ -127,8 +139,6 @@ export interface Paylasim {
   hedefEskiOran?: number;
   /** Kabul edilen en yüksek küçülme (0–1); aşan malikler uyarılır */
   kuculmeSiniri?: number;
-  /** Farklı büyüklükteki haklar en çok 3 daire tipinde toplanır; fark malikler arasında parayla denkleşir */
-  tipleme?: boolean;
   /** m² satış fiyatı, TL / net m² */
   m2FiyatNet?: number;
   /**
@@ -257,7 +267,7 @@ export interface Eslesme {
   eskiNetTahmin: boolean;
   /** Yeni net / eski net − 1; küçülme eksi */
   degisim: number;
-  /** Daire tipine yuvarlama farkı, net m² ve TL: + öder, − alır; toplamı sıfırdır */
+  /** Kolonların üst üste gelmesi için ortak tipe yuvarlama farkı, net m² ve TL: + öder, − alır; toplamı sıfırdır */
   tipFarki: number;
   tipBedel: number;
   /** Yeni net, eski netin altında */
@@ -309,6 +319,19 @@ export interface TeklifSonucu {
   muteahhitDukkan: number;
   /** Giriş holü + merdiven kulesi */
   ortakEmsal: number;
+  /** Her normal katın emsal alanı; hepsinde aynıdır */
+  katPlagi: number;
+  /** Çatı katlarının toplam emsali */
+  catiEmsal: number;
+  artan: {
+    /** Seçim yapılmadan önce artan emsal; eksikse negatif */
+    ilk: number;
+    /** Kullanıcının karar vermesi gereken emsal */
+    kararBekleyen: number;
+    olanak: Record<ArtanYolu, { uygun: boolean; neden?: string }>;
+  };
+  /** İmar durumu ve yönetmelik denetimi */
+  kurallar: Kural[];
   /** Bir katta kullanılabilecek en çok emsal (TAKS ve çekme mesafelerinden) */
   katKapasitesi: number;
   /** Çekme mesafelerinden kalan oturum alanı; parsel ölçüsü yoksa tanımsız */
@@ -323,6 +346,36 @@ export interface TeklifSonucu {
   eslesmeler: Eslesme[];
   katlar: KatSatiri[];
   uyarilar: Uyari[];
+}
+
+export interface Kural {
+  /** Dayanak, ör. "PAİY m.23" */
+  madde: string;
+  ad: string;
+  sinir: string;
+  deger: string;
+  durum: "uygun" | "ihlal" | "uyari" | "bilgi";
+  aciklama?: string;
+}
+
+/** Artan emsal için bir yol ve seçilirse çıkacak sonuç; farklar alan kullanılmadan bırakılmasına göredir */
+export interface ArtanSecenek {
+  id: ArtanYolu;
+  secili: boolean;
+  uygun: boolean;
+  neden?: string;
+  /** Yerleşen ve geriye kalan emsal */
+  kullanilan: number;
+  kalan: number;
+  malikNet: number;
+  malikBedel: number;
+  muteahhitNet: number;
+  malikDaireNet: number;
+  zeminNet: number;
+  catiNet: number;
+  toplamKat: number;
+  /** Müteahhit satış değeri + malik ödemesi farkı, TL */
+  deger: number;
 }
 
 export interface Oturum {
