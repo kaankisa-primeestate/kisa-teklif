@@ -10,13 +10,15 @@ import type { AlanKaynagi, Dagitim, MevcutBolum, Parsel, Serefiye, TeklifGirdisi
 import { Metin, Onay, Sayi, Secim, var_, type Kontrol } from "./Alanlar";
 import { Acilir, Dugme, GIRDI, Izgara, Kart, Not, Tablo, Uyarilar, cx } from "./ui";
 import { AsamaBina, AsamaPaylasim, AsamaYapi, Bekliyor } from "./Asamalar";
+import { TEKLIF_ANAHTARI } from "@/maliyet/teklifBag";
+import Moduller from "./Moduller";
 import BinaTarif from "./BinaTarif";
 import ImarYukle from "./ImarYukle";
 import Alternatifler from "./Alternatifler";
 import TeklifDosyasi from "./TeklifDosyasi";
 
 const SEREFIYE: Serefiye = { acik: false, zemin: 0.9, katArtisi: 0.01, on: 1.05, arka: 0.95 };
-const ANAHTAR = "kisa-teklif:girdi:v2";
+const ANAHTAR = TEKLIF_ANAHTARI;
 
 const ASAMALAR = [
   { ad: "İmar ve yapı", kisa: "İmar", ikon: LandPlot, alt: "İmar belgesinden bu parselde yapılabilecek net ve brüt alanı hesaplayın." },
@@ -26,7 +28,7 @@ const ASAMALAR = [
 ] as const;
 const ADIM = "kisa-teklif:adim";
 
-const elle = (b: MevcutBolum, k: keyof MevcutBolum) => (b.kaynak && b.elle?.includes(k) ? "border-amber-300 bg-amber-50" : undefined);
+const elle = (b: MevcutBolum, k: keyof MevcutBolum) => (b.kaynak && b.elle?.includes(k) ? "border-amber-300! bg-amber-50!" : undefined);
 
 type Yol = (g: TeklifGirdisi) => TeklifGirdisi;
 
@@ -109,7 +111,7 @@ export default function Uygulama() {
   const K = <K extends keyof TeklifGirdisi["kurgu"]>(k: K) => (v: TeklifGirdisi["kurgu"][K]) => up((x) => ({ ...x, kurgu: { ...x.kurgu, [k]: v } }));
   const Y = <K extends keyof TeklifGirdisi["paylasim"]>(k: K) => (v: TeklifGirdisi["paylasim"][K]) => up((x) => ({ ...x, paylasim: { ...x.paylasim, [k]: v } }));
   const T = <K extends keyof TeklifGirdisi["ticari"]>(k: K) => (v: TeklifGirdisi["ticari"][K]) => up((x) => ({ ...x, ticari: { ...x.ticari, [k]: v } }));
-  const L = (k: keyof NonNullable<TeklifGirdisi["maliyet"]>) => (v: number | undefined) => up((x) => ({ ...x, maliyet: { ...x.maliyet, [k]: v } }));
+  const L = (k: "brutM2" | "digerOran" | "hedefKar") => (v: number | undefined) => up((x) => ({ ...x, maliyet: { ...x.maliyet, [k]: v, ...(k === "brutM2" ? { kaynak: undefined } : {}) } }));
   const F = <K extends keyof TeklifGirdisi["firma"]>(k: K) => (v: TeklifGirdisi["firma"][K]) => up((x) => ({ ...x, firma: { ...x.firma, [k]: v } }));
   const C = <K extends keyof TeklifGirdisi["katsayilar"]>(k: K) => (v: TeklifGirdisi["katsayilar"][K]) => up((x) => ({ ...x, katsayilar: { ...x.katsayilar, [k]: v } }));
   const n = (v: number | undefined, d = NaN) => v ?? d;
@@ -149,10 +151,8 @@ export default function Uygulama() {
       <header className="border-b border-slate-200 bg-white print:hidden">
         <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-8">
           <div className="flex min-w-0 items-center gap-4">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="Kısa İnşaat" className="h-6 w-auto shrink-0" />
-            <span className="hidden h-5 w-px bg-slate-200 sm:block" aria-hidden />
-            <span className="truncate text-sm text-slate-500">{g.parsel.ada && g.parsel.parsel ? `${g.parsel.mahalle || g.parsel.ilce} ${g.parsel.ada}/${g.parsel.parsel}` : "Kat karşılığı teklif"}</span>
+            <Moduller etkin="teklif" />
+            <span className="truncate text-sm text-slate-500 max-sm:hidden">{g.parsel.ada && g.parsel.parsel ? `${g.parsel.mahalle || g.parsel.ilce} ${g.parsel.ada}/${g.parsel.parsel}` : "Kat karşılığı teklif"}</span>
           </div>
           <Dugme kucuk ikon={FilePlus2} onClick={() => sil.current?.showModal()}>
             <span className="max-sm:sr-only">Yeni teklif</span>
@@ -414,7 +414,7 @@ export default function Uygulama() {
               </Kart>
               <Kart baslik="Oranın sınanması" aciklama="Müteahhit tarafının hesabıdır, teklif dosyasına girmez.">
                 <Izgara>
-                  <Sayi ad="İnşaat maliyeti" birim="TL/m²" ipucu="Brüt m²" adim="1000" deger={g.maliyet?.brutM2} set={L("brutM2")} />
+                  <Sayi ad="İnşaat maliyeti" birim="TL/m²" ipucu={g.maliyet?.kaynak ? `Maliyet modülünden: ${g.maliyet.kaynak}` : "Brüt m²"} adim="1000" deger={g.maliyet?.brutM2} set={L("brutM2")} />
                   <Sayi ad="Diğer giderler" birim="%" ipucu="Maliyetin yüzdesi" deger={yuzde(g.maliyet?.digerOran)} set={(v) => L("digerOran")(v === undefined ? undefined : v / 100)} />
                   <Sayi ad="Konut satış" birim="TL/m²" ipucu="Net m². Boşsa malike satış fiyatı" adim="1000" deger={g.satis?.konutNet} set={(v) => up((x) => ({ ...x, satis: { ...x.satis, konutNet: v } }))} />
                   <Sayi ad="Dükkân satış" birim="TL/m²" ipucu="Net m². Boşsa konutla aynı" adim="1000" deger={g.satis?.dukkanNet} set={(v) => up((x) => ({ ...x, satis: { ...x.satis, dukkanNet: v } }))} />

@@ -94,3 +94,27 @@
   .a4 { width: 210mm; height: 297mm; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none; break-after: page; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .a4:last-child { break-after: auto; }
 }
+
+/* Maliyet icmali: yalnızca yazdırmada görünür, uzunluğu değiştiği için sayfalara kendisi akar */
+.icmal-dosya { display: none; }
+@page icmal { size: A4; margin: 13mm 12mm 14mm; }
+@media print {
+  .icmal-dosya { display: block; page: icmal; color: var(--yazi); font-size: 9pt; line-height: 1.4; }
+  .icmal-dosya header { display: flex; justify-content: space-between; align-items: center; border-bottom: .6mm solid var(--yazi); padding-bottom: 3mm; margin-bottom: 6mm; color: var(--soluk); }
+  .icmal-dosya header img { height: 7mm; width: auto; }
+  .icmal-dosya h1 { font-size: 16pt; font-weight: 700; margin-bottom: 2mm; }
+  .icmal-dosya h2 { font-size: 12pt; font-weight: 700; margin-bottom: 3mm; }
+  .icmal-dosya .yeni { break-before: page; }
+  .icmal-dosya p { margin-bottom: 4mm; }
+  .icmal-dosya .taslak { border: .3mm solid var(--duk-l); background: var(--duk); color: var(--duk-i); padding: 2.5mm 3mm; border-radius: 1.5mm; font-weight: 600; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .icmal-dosya table { width: 100%; border-collapse: collapse; }
+  .icmal-dosya th, .icmal-dosya td { text-align: left; vertical-align: top; padding: 1.4mm 1.6mm; border-bottom: .2mm solid var(--cizgi); }
+  .icmal-dosya th { font-size: 7.5pt; color: var(--soluk); font-weight: 600; }
+  .icmal-dosya .r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .icmal-dosya tr { break-inside: avoid; }
+  .icmal-dosya tr.t td { font-weight: 700; border-top: .4mm solid var(--yazi); }
+  .icmal-dosya tr.b td { font-weight: 700; background: var(--com); break-after: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .icmal-dosya .sik { font-size: 7.8pt; }
+  .icmal-dosya .sik th, .icmal-dosya .sik td { padding: 1mm 1.3mm; }
+  .icmal-dosya small { display: block; font-size: 6.8pt; color: var(--soluk); }
+}

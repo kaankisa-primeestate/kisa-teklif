@@ -148,24 +148,10 @@ Yayından önce ayrıca `npx tsc --noEmit`, `npm run lint`, `npm run build`.
 3. Maliklere ödeme planı tablosu.
 4. Müteahhit için bağımsız çatı dairesi.
 5. Eski ruhsat hakkıyla (yeni plan yerine) hesap.
-6. Bugünkü maliyet satırı bodrumu aynı m² fiyatından ayrıca ekliyor. Maliyet
-   modülü gelince bu satır onun sonucunu kullanacak.
 
-## Nerede kaldık: 2. modül, maliyet
+## 2. modül: maliyet
 
-Kullanıcının tarifi (30 Aralık 2026): belirli bir binanın maliyeti değil,
-**genel bir maliyet hesaplama programı** isteniyor.
-
-- Bina, teklif modülünden de gelebilir, tamamen başka bir bina da olabilir.
-- İşler aşama aşama ilerler: kaba inşaat, elektrik, mekanik, doğrama, mermer
-  ve diğer bütün işler; sonunda icmal.
-- Birim fiyatlar piyasadan otomatik çekilir; ulaşılamayan fiyat kullanıcıdan istenir.
-- Otomatik gelenler dahil her değer değiştirilebilir. Değiştirilmiyorsa kullanıcı **onaylar**.
-- Önce program tarif edilecek, birlikte karar verilecek, sonra kod yazılacak.
-
-Kaynak denemesi: Çevre Bakanlığı her ay güncel rayiç ve birim fiyat listesi
-yayımlıyor (`yfk.csb.gov.tr`), ama geliştirme ortamından sunucu bağlantıyı
-kesti. Vercel'den erişilip erişilmediği denenmedi; kod yazılırken ilk iş bu.
+Yazıldı ve `/maliyet` adresinde. Ayrıntı: `docs/MALIYET-MODULU.md`.
 
 ## Belgeler
 

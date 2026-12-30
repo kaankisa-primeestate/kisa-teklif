@@ -1,2 +1,3 @@
 @AGENTS.md
 @docs/TEKLIF-MODULU.md
+@docs/MALIYET-MODULU.md

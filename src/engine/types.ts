@@ -185,6 +185,8 @@ export interface Maliyet {
   digerOran?: number;
   /** Ciroya oranla hedef kâr (0–1) */
   hedefKar?: number;
+  /** Maliyet modülünden geldiyse projenin adı */
+  kaynak?: string;
 }
 
 /** Adım 6 — Ticari şartlar */

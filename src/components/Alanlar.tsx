@@ -52,7 +52,7 @@ function Alan({ ad, zorunlu, ipucu, kontrol, children }: { ad: string; zorunlu?:
   );
 }
 
-const durumStil = (k?: Kontrol) => k && (k.durum === "belirsiz" ? "border-amber-300 bg-amber-50" : "border-rose-300 bg-rose-50");
+const durumStil = (k?: Kontrol) => k && (k.durum === "belirsiz" ? "border-amber-300! bg-amber-50!" : "border-rose-300! bg-rose-50!");
 
 interface SayiProps {
   ad: string;
