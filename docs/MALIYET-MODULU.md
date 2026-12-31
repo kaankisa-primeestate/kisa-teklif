@@ -97,7 +97,7 @@ ilk kullanımda kendiliğinden kurulur.
      (%29 ve %40); 1. raporda kalın radye farkı örtüyor. Sebep: radye toplam katsayının
      içinden düşülüyor, üst yapıya alt sınır (0,20) kalıyor. Öneri: radye + toplam inşaat
      m² × 0,30 (sonuç +%15 ve -%7).
-   - Özet kartındaki beton ve pompa miktarı bu alt sınırı görmüyor (1. raporda 6.012 yazar,
+   - Bina ekranındaki özet kartının beton miktarı bu alt sınırı görmüyor (1. raporda 6.012 yazar,
      kalemler 7.534 eder); formülle birlikte düzeltilecek.
    - Kalıp raporların iki katı. Taşeronun m²'yi nasıl ölçtüğü sorulacak; fiyat ile m² aynı
      ölçüye göre olmalı.
