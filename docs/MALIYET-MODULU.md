@@ -88,13 +88,17 @@ ilk kullanımda kendiliğinden kurulur.
 
    | | Rapor 1 | Program | Rapor 2 | Program |
    |---|---|---|---|---|
-   | Beton, m³ | 7.845 | 6.012 | 1.716 | 1.287 |
+   | Beton, m³ | 7.845 | 7.534 | 1.716 | 1.287 |
    | Demir, ton | 718 | 751 | 168 | 161 |
    | Kalıp, m² | 20.412 | 39.075 | 4.582 | 8.364 |
-   | Duvar, m² | 13.443 | | 4.399 | 2.478 |
+   | Duvar, m² | 13.443 | 10.789 | 4.399 | 2.478 |
 
-   - Beton %23-25 eksik. Sebep: radye, toplam beton katsayısının içinden düşülüyor; kalın
-     radyede üst yapıya çok az beton kalıyor. Öneri: radye + toplam inşaat m² × 0,30.
+   - Beton 1. raporda %4, 2. raporda %25 eksik. Radye dışında kalan beton ikisinde de az
+     (%29 ve %40); 1. raporda kalın radye farkı örtüyor. Sebep: radye toplam katsayının
+     içinden düşülüyor, üst yapıya alt sınır (0,20) kalıyor. Öneri: radye + toplam inşaat
+     m² × 0,30 (sonuç +%15 ve -%7).
+   - Özet kartındaki beton ve pompa miktarı bu alt sınırı görmüyor (1. raporda 6.012 yazar,
+     kalemler 7.534 eder); formülle birlikte düzeltilecek.
    - Kalıp raporların iki katı. Taşeronun m²'yi nasıl ölçtüğü sorulacak; fiyat ile m² aynı
      ölçüye göre olmalı.
    - Duvar, sıva ve boya oda sayısına bağlı; daire tipi ve oda m² girişi gerekiyor.
