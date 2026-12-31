@@ -81,9 +81,25 @@ ilk kullanımda kendiliğinden kurulur.
 
 1. Vercel'de parola ve veri tabanı (kullanıcı yapacak).
 2. Teklif modülünün kayıtları hâlâ yalnız tarayıcıda; ortak veri tabanına taşınmadı.
-3. Metraj katsayıları gerçek bir projenin keşfiyle karşılaştırılmadı. Kullanıcının verdiği
-   örnek raporla karşılaştırıldı: beton ve demir %5 içinde, kalıp iki kat fazla, duvar ve
-   sıva dörtte bir eksik. Rapor da ön hesap olduğu için katsayı değiştirilmedi.
+3. **Metraj katsayıları iki örnek raporla karşılaştırıldı** (ikisi de aynı hesap
+   programından çıkma ön hesap; bağımsız iki kaynak sayılmaz). Katsayılar değiştirilmedi,
+   kullanıcıyla konuşulacak. Rapor 1: 15.029 m², 13 kat, 2 bodrum. Rapor 2: 3.217 m²,
+   9 kat, 2 bodrum, katta tek büyük daire.
+
+   | | Rapor 1 | Program | Rapor 2 | Program |
+   |---|---|---|---|---|
+   | Beton, m³ | 7.845 | 6.012 | 1.716 | 1.287 |
+   | Demir, ton | 718 | 751 | 168 | 161 |
+   | Kalıp, m² | 20.412 | 39.075 | 4.582 | 8.364 |
+   | Duvar, m² | 13.443 | | 4.399 | 2.478 |
+
+   - Beton %23-25 eksik. Sebep: radye, toplam beton katsayısının içinden düşülüyor; kalın
+     radyede üst yapıya çok az beton kalıyor. Öneri: radye + toplam inşaat m² × 0,30.
+   - Kalıp raporların iki katı. Taşeronun m²'yi nasıl ölçtüğü sorulacak; fiyat ile m² aynı
+     ölçüye göre olmalı.
+   - Duvar, sıva ve boya oda sayısına bağlı; daire tipi ve oda m² girişi gerekiyor.
 4. İşçilik ve öteki malzemelerin fiyatlarını kullanıcı girecek (Excel listesiyle toplu).
-5. Örnek rapordan çıkan sonraki işler: daire tipi ve oda m² girişi, eksik kalemler (cam
-   balkon, klima, teminat mektubu, sığınak vb.), 28,50 m üstünde EPS/XPS mantolama uyarısı.
+5. Örnek raporlardan çıkan sonraki işler (karar bekliyor): daire tipi ve oda m² girişi;
+   kuyu temel ve kırıcı; kaldırım tahribat bedeli, teminat mektubu, cam balkon, sığınak,
+   basınçlandırma, güneş paneli, asansör kapı çevresi kaplaması; dükkân cephe uzunluğu;
+   cephe cephe kaplama oranı; başlangıç fiyat listesi; 28,50 m üstünde EPS/XPS uyarısı.
