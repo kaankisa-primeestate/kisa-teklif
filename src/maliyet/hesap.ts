@@ -36,12 +36,14 @@ export function kalemleriKur(p: Proje, ortak: OrtakFiyatlar, piyasa: PiyasaFiyat
       return;
     }
     const mk = t.miktar(b, p.katsayi, o);
-    const anahtar = ek ? undefined : fiyatAnahtari(t, b);
+    const anahtar = ek || t.resmi ? undefined : fiyatAnahtari(t, b);
     const eski = anahtar ? ortak[anahtar] : undefined;
     const pf = t.piyasa && piyasa[t.piyasa];
+    const rb = t.resmi?.(b, o);
     const otomatik = (taraf: "malzeme" | "iscilik"): Teklenen => {
       const d = eski?.[taraf];
       if (var_(d)) return { deger: d, kaynak: { tur: "onceki", ad: "Önceki onayınız", tarih: taraf === "malzeme" ? eski?.malzemeTarih : eski?.iscilikTarih } };
+      if (taraf === "iscilik" && rb) return { deger: rb.fiyat, kaynak: { tur: "resmi", ad: rb.ad, adres: rb.adres } };
       if (taraf === "malzeme" && pf) return { deger: pf.fiyat, kaynak: { tur: "piyasa", ad: pf.kaynak, adres: pf.adres, tarih: pf.tarih } };
       if (t.tek && t.tek !== taraf) return { deger: 0 };
       return {};
@@ -49,8 +51,9 @@ export function kalemleriKur(p: Proje, ortak: OrtakFiyatlar, piyasa: PiyasaFiyat
     const fiyat = (taraf: "malzeme" | "iscilik"): { son: Teklenen; oto: Teklenen } => {
       const oto = otomatik(taraf);
       const k = taraf === "malzeme" ? "mk" : "ik";
-      if (var_(r[taraf])) return { son: { deger: r[taraf], kaynak: r[k] }, oto };
-      if (r.onay) return { son: { deger: r.onay[taraf], kaynak: r.onay[k] }, oto };
+      if (var_(r[taraf]) && r[k]?.tur !== "resmi") return { son: { deger: r[taraf], kaynak: r[k] }, oto };
+      // Mevzuat bedeli binayla değişir; onaylanmış eski hâli kullanılmaz, yenisi yeniden onay ister
+      if (r.onay && r.onay[k]?.tur !== "resmi") return { son: { deger: r.onay[taraf], kaynak: r.onay[k] }, oto };
       return { son: oto, oto };
     };
     const M = fiyat("malzeme");
@@ -73,7 +76,7 @@ export function kalemleriKur(p: Proje, ortak: OrtakFiyatlar, piyasa: PiyasaFiyat
       fiyatAnahtari: anahtar,
       aciklama: mk.aciklama,
       miktar, fire, malzeme: M.son.deger, iscilik: I.son.deger, mk: M.son.kaynak, ik: I.son.kaynak,
-      ilk: { miktar: mk.deger, fire: ilkFire, malzeme: r.once?.malzeme ? r.once.malzeme.deger : M.oto.deger, iscilik: r.once?.iscilik ? r.once.iscilik.deger : I.oto.deger },
+      ilk: { miktar: mk.deger, fire: ilkFire, malzeme: r.once?.malzeme ? r.once.malzeme.deger : M.oto.deger, iscilik: r.once?.iscilik && r.once.iscilik.kaynak?.tur !== "resmi" ? r.once.iscilik.deger : I.oto.deger },
       malzemeTutar, iscilikTutar, tutar: malzemeTutar + iscilikTutar,
       eksik, degisen,
       durum: eksik.length ? "gerekli" : onayli ? (degisen.length ? "degisti" : "onayli") : "bekliyor",
@@ -167,7 +170,7 @@ export function icmal(p: Proje, liste: Kalem[]): Icmal {
  */
 export function resmiMaliyet(b: Bina, k: Proje["katsayi"]): { sinif: string; m2: number; adres: string } {
   const o = olculer(b, k);
-  const y = o.yukseklik;
+  const y = o.yapiYuksekligi;
   const [sinif, m2] = (b.katSayisi ?? 0) <= 3 && y <= 21.5 ? ["III-A", 19800] : y <= 21.5 ? ["III-B", 21050] : y <= 30.5 ? ["III-C", 23400] : y <= 51.5 ? ["IV-A", 26450] : ["IV-B", 33900];
   return { sinif: sinif as string, m2: m2 as number, adres: "https://www.resmigazete.gov.tr/eskiler/2026/02/20260203-4.htm" };
 }

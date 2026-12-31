@@ -25,7 +25,7 @@ export default function BinaGirisi({ p, set, ileri }: { p: Proje; set: (f: (p: P
       ...x,
       ad: x.ad === "Yeni proje" || !x.ad ? teklif.no : x.ad,
       // Teklifte bulunmayan bilgiler (banyo, kalite, seçenekler) korunur
-      bina: { ...y, banyo: x.bina.banyo, asansor: x.bina.asansor, kalite: x.bina.kalite, cati: x.bina.cati, isitma: x.bina.isitma, iksa: x.bina.iksa, zeminIyilestirme: x.bina.zeminIyilestirme, panjur: x.bina.panjur, en: x.bina.en, boy: x.bina.boy, sureAy: y.sureAy ?? x.bina.sureAy },
+      bina: { ...y, banyo: x.bina.banyo, asansor: x.bina.asansor, merdiven: x.bina.merdiven, merdivenEn: x.bina.merdivenEn, kalite: x.bina.kalite, cati: x.bina.cati, isitma: x.bina.isitma, iksa: x.bina.iksa, zeminIyilestirme: x.bina.zeminIyilestirme, panjur: x.bina.panjur, en: x.bina.en, boy: x.bina.boy, sureAy: y.sureAy ?? x.bina.sureAy },
     }));
     setSor(false);
   };
@@ -73,7 +73,7 @@ export default function BinaGirisi({ p, set, ileri }: { p: Proje; set: (f: (p: P
             <Sayi ad="Bina derinliği" birim="m" ipucu="Boşsa alandan tahmin edilir" deger={b.boy} set={B("boy")} />
           </Izgara>
         </Kart>
-        <Kart baslik="Daire ve dükkânlar">
+        <Kart baslik="Daire, dükkân ve merdiven">
           <Izgara>
             <Sayi ad="Daire sayısı" adim="1" ipucu="Konut yoksa 0" deger={b.daire} set={(v) => B("daire")(tam(v))} zorunlu />
             <Sayi ad="Toplam banyo ve WC" adim="1" ipucu="Bütün dairelerdeki toplam" deger={b.banyo} set={(v) => B("banyo")(tam(v))} zorunlu={!!b.daire} />
@@ -81,6 +81,8 @@ export default function BinaGirisi({ p, set, ileri }: { p: Proje; set: (f: (p: P
             <Sayi ad="Dükkân sayısı" adim="1" deger={b.dukkan} set={(v) => B("dukkan")(tam(v))} />
             {!!b.dukkan && <Sayi ad="Dükkânların alanı" birim="m²" ipucu="Toplam brüt" deger={b.dukkanAlani} set={B("dukkanAlani")} zorunlu />}
             <Sayi ad="Asansör sayısı" adim="1" ipucu="Yoksa 0" deger={b.asansor} set={(v) => B("asansor")(tam(v) ?? 0)} />
+            <Sayi ad="Merdiven sayısı" adim="1" ipucu="Yangın merdiveni dahil" deger={b.merdiven} set={(v) => B("merdiven")(tam(v))} zorunlu />
+            <Sayi ad="Merdiven kol genişliği" birim="m" ipucu="Boşsa 1,20" deger={b.merdivenEn} set={B("merdivenEn")} />
           </Izgara>
         </Kart>
         <Kart baslik="Arsa ve seçenekler">

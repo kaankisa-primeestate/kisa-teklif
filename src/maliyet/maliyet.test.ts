@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { hesapla } from "../engine/hesap";
 import { ornek3210 } from "../engine/__ornekler__/ornek3210";
-import { bosProje, eksikBina, olculer, teklifdenBina, KATSAYI } from "./bina";
+import { binaUyarilari, bosProje, eksikBina, olculer, teklifdenBina, KATSAYI } from "./bina";
 import { fiyatDegistir, fiyatGeri, icmal, kalemleriKur, onayla, ortakFiyat, type PiyasaFiyatlar } from "./hesap";
 import { ASAMALAR, KALEMLER } from "./kalemler";
 import { aralik, sayfaOku } from "./piyasa";
 import type { Proje } from "./tipler";
+import { yapiDenetim } from "./yapiDenetim";
 
 const proje = (ek: Partial<Proje["bina"]> = {}): Proje => {
   const p = bosProje("p1");
-  return { ...p, bina: { ...p.bina, katSayisi: 5, katAlani: 300, bodrumKat: 1, bodrumAlani: 400, daire: 10, banyo: 20, dukkan: 0, parselAlani: 700, yikimAlani: 900, sureAy: 18, en: 15, boy: 20, ...ek } };
+  return { ...p, bina: { ...p.bina, katSayisi: 5, katAlani: 300, bodrumKat: 1, bodrumAlani: 400, daire: 10, banyo: 20, merdiven: 1, dukkan: 0, parselAlani: 700, yikimAlani: 900, sureAy: 18, en: 15, boy: 20, ...ek } };
 };
 const doldur = (p: Proje): Proje => ({ ...p, kayit: Object.fromEntries(kalemleriKur(p, {}, {}).liste.map((k) => [k.id, { malzeme: 100, iscilik: 50, ...(k.miktar === undefined ? { miktar: 1 } : {}) }])) });
 
@@ -70,8 +71,10 @@ describe("fiyat ve onay", () => {
 
   it("fiyatı bilinmeyen kalem tahminle doldurulmaz", () => {
     const l = kalemleriKur(proje(), {}, {}).liste;
-    expect(l.every((k) => k.durum === "gerekli")).toBe(true);
-    expect(icmal(proje(), l).yapim).toBe(0);
+    // Yapı denetim bedeli tahmin değil, yönetmelikteki hesaptır
+    const f = l.filter((k) => k.id !== "yapi-denetim");
+    expect(f.every((k) => k.durum === "gerekli")).toBe(true);
+    expect(icmal(proje(), f).yapim).toBe(0);
   });
 
   it("sıra: projedeki değer, önceki onay, piyasa", () => {
@@ -144,6 +147,55 @@ describe("fiyat ve onay", () => {
     expect(i.taslak).toBe(true);
     const o = { ...p, kayit: Object.fromEntries(l.map((k) => [k.id, onayla(p.kayit[k.id], k)])), oranlar: { ...p.oranlar, onay: true } };
     expect(icmal(o, kalemleriKur(o, {}, {}).liste).taslak).toBe(false);
+  });
+});
+
+describe("merdiven", () => {
+  const mik = (p: Proje, id: string) => kalemleriKur(p, {}, {}).liste.find((k) => k.id === id)!.miktar!;
+  it("sayı sorulur, basamak, korkuluk ve yangın kapısı sayıyla artar", () => {
+    expect(eksikBina(proje({ merdiven: undefined }).bina)).toEqual(["Merdiven sayısı"]);
+    for (const id of ["basamak", "merdiven-korkuluk", "yangin-kapisi"]) expect(mik(proje({ merdiven: 3 }), id)).toBeCloseTo(3 * mik(proje(), id), 0);
+    expect(mik(proje({ merdivenEn: 1.5 }), "basamak")).toBeCloseTo(5 * 17 * 1.5);
+  });
+  it("21,50 m'yi geçen konutta tek merdiven uyarı verir", () => {
+    const uyar = (ek: Partial<Proje["bina"]>) => binaUyarilari(proje(ek).bina).some((x) => x.includes("en az 2 merdiven"));
+    expect(uyar({})).toBe(false); // 6 × 3 = 18 m
+    expect(uyar({ katSayisi: 7 })).toBe(true); // bodrumla 24 m
+    expect(uyar({ katSayisi: 7, merdiven: 2 })).toBe(false);
+    expect(uyar({ katSayisi: 7, daire: 0 })).toBe(false);
+  });
+});
+
+describe("yapı denetim bedeli", () => {
+  const bedel = (ek: Partial<Proje["bina"]>) => { const b = proje(ek).bina; return yapiDenetim(b, olculer(b, KATSAYI))?.fiyat; };
+  it("oran süre ve alana, birim maliyet yapı yüksekliğine göre seçilir", () => {
+    expect(bedel({})).toBeCloseTo(19392 * 0.0158); // 1.900 m², 18 ay, 18 m
+    expect(bedel({ sureAy: 12 })).toBeCloseTo(19392 * 0.015);
+    expect(bedel({ sureAy: 25 })).toBeCloseTo(19392 * 0.0165);
+    expect(bedel({ katAlani: 120, bodrumAlani: 400 })).toBeCloseTo(19392 * 0.0184); // tam 1.000 m²
+    expect(bedel({ katSayisi: 9 })).toBeCloseTo(19392 * 0.0158); // bodrumla 30 m
+    expect(bedel({ katSayisi: 10 })).toBeCloseTo(32320 * 0.0158); // bodrumla 33 m
+    expect(bedel({ sureAy: 61 })).toBeUndefined();
+    expect(bedel({ daire: 0, dukkan: 4, dukkanAlani: 100 })).toBeUndefined();
+  });
+  it("bina değişince bedel yenilenir ve yeniden onay ister; ortak listeye girmez", () => {
+    const k = (p: Proje) => kalemleriKur(p, { "yapi-denetim": { ad: "", birim: "", iscilik: 1 } }, {}).liste.find((x) => x.id === "yapi-denetim")!;
+    let p = proje();
+    expect([k(p).durum, k(p).ik?.tur]).toEqual(["bekliyor", "resmi"]);
+    p = { ...p, kayit: { "yapi-denetim": onayla(undefined, k(p)) } };
+    expect(k(p).durum).toBe("onayli");
+    expect(ortakFiyat(k(p), undefined, "2026-12-31")).toBeUndefined();
+    const uzun = { ...p, bina: { ...p.bina, sureAy: 30 } };
+    expect(k(uzun).durum).toBe("bekliyor");
+    expect(k(uzun).iscilik).toBeCloseTo(19392 * 0.0165);
+    // Kullanıcının yazdığı bedel bina değişse de durur
+    const siz = { ...uzun, kayit: { "yapi-denetim": { iscilik: 250 } } };
+    expect([k(siz).iscilik, k(siz).ilk.iscilik]).toEqual([250, k(uzun).iscilik]);
+    // Yazıp vazgeçince eski bedel sabitlenmez, binayla değişmeyi sürdürür
+    const yaz = { ...p, kayit: { "yapi-denetim": fiyatDegistir(p.kayit["yapi-denetim"], k(p), "iscilik", 250, { tur: "siz", ad: "Siz" }) } };
+    const geri = { ...yaz, kayit: { "yapi-denetim": fiyatGeri(yaz.kayit["yapi-denetim"], k(yaz), "iscilik", undefined).r } };
+    expect([k(geri).iscilik, k(geri).durum]).toEqual([k(p).iscilik, "bekliyor"]);
+    expect(k({ ...geri, bina: uzun.bina }).iscilik).toBe(k(uzun).iscilik);
   });
 });
 

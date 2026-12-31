@@ -1,3 +1,4 @@
+import { yapiDenetim } from "./yapiDenetim";
 import type { Bina, KalemTanim, Miktar } from "./tipler";
 
 export const ASAMALAR = [
@@ -25,6 +26,8 @@ const daire = (b: Bina) => m(s(b.daire), `${s(b.daire)} daire`);
 const banyo = (b: Bina) => m(s(b.banyo), `Binadaki toplam ${s(b.banyo)} banyo ve WC`);
 const alan: KalemTanim["miktar"] = (_, __, o) => m(o.toplam, `Yer üstü ${f(o.ustAlan)} + bodrum ${f(o.bodrum)} m²`);
 const ay = (b: Bina) => m(s(b.sureAy), `İnşaat süresi ${s(b.sureAy)} ay`);
+const merdiven = (b: Bina) => s(b.merdiven) || 1;
+const merdivenEn = (b: Bina) => s(b.merdivenEn) || 1.2;
 const konut = (b: Bina) => s(b.daire) > 0;
 const bodrumlu = (b: Bina) => s(b.bodrumKat) > 0;
 
@@ -77,10 +80,10 @@ export const KALEMLER: KalemTanim[] = [
   { id: "cam", asama: 6, ad: "Isıcam", birim: "m²", tarif: { ekonomik: "4+16+4 çift cam.", orta: "Isı ve güneş kontrol kaplamalı çift cam.", ust: "Kaplamalı üçlü ya da lamine çift cam." }, miktar: (_, __, o) => m(o.pencere * 0.8, "Doğramanın %80'i cam") },
   { id: "panjur", asama: 6, ad: "Motorlu panjur", birim: "m²", varsa: (b) => b.panjur, tarif: "Alüminyum panjur, kutu ve motor dahil.", miktar: (_, __, o) => m(o.pencere, "Pencere alanı") },
   { id: "balkon-korkuluk", asama: 6, ad: "Balkon korkuluğu", birim: "m", varsa: konut, tarif: { ekonomik: "Alüminyum dikmeli korkuluk.", orta: "Alüminyum ve cam korkuluk.", ust: "Gizli profilli lamine cam korkuluk." }, miktar: (b, k) => m(s(b.daire) * k.balkonMt, `${s(b.daire)} daire × ${f(k.balkonMt)} m`) },
-  { id: "merdiven-korkuluk", asama: 6, ad: "Merdiven korkuluğu", birim: "m", tarif: "Alüminyum merdiven korkuluğu.", miktar: (_, __, o) => m(o.merdivenKol * (o.basamak * 0.3 * 1.2 + 1), `${f(o.merdivenKol, 0)} kat arası, basamak boyundan`) },
+  { id: "merdiven-korkuluk", asama: 6, ad: "Merdiven korkuluğu", birim: "m", tarif: "Alüminyum merdiven korkuluğu.", miktar: (b, __, o) => m(merdiven(b) * o.merdivenKol * (o.basamak * 0.3 * 1.2 + 1), `${merdiven(b)} merdiven × ${f(o.merdivenKol, 0)} kat arası, basamak boyundan`) },
   { id: "celik-kapi", asama: 6, ad: "Çelik kapı", birim: "adet", varsa: konut, tarif: { ekonomik: "Standart çelik kapı, takılmış.", orta: "Ses ve ısı yalıtımlı, kaplamalı çelik kapı.", ust: "Yüksek güvenlik sınıfı, özel kaplama çelik kapı." }, miktar: daire },
   { id: "bina-kapisi", asama: 6, ad: "Bina giriş kapısı", birim: "adet", tarif: "Camlı alüminyum ya da çelik giriş kapısı, otomatik kilitli.", miktar: () => m(1, "Bir ana giriş") },
-  { id: "yangin-kapisi", asama: 6, ad: "Yangın kapısı", birim: "adet", tarif: "Kapı kapatıcı ve kasa dahil.", miktar: (_, __, o) => m(o.tumKat, "Her katın merdiveninde bir kapı; projeye göre düzeltin") },
+  { id: "yangin-kapisi", asama: 6, ad: "Yangın kapısı", birim: "adet", tarif: "Kapı kapatıcı ve kasa dahil.", miktar: (b, __, o) => m(merdiven(b) * o.tumKat, `${merdiven(b)} merdiven × ${f(o.tumKat, 0)} kat, birer kapı. Hol ve teknik oda kapılarını projeden ekleyin`) },
   { id: "vitrin", asama: 6, ad: "Dükkân vitrini", birim: "m²", varsa: (b) => s(b.dukkan) > 0, tarif: "Alüminyum vitrin doğraması ve cam.", miktar: (b, __, o) => m(o.en * b.katYuksekligi * 0.8, `Ön cephe ${f(o.en)} m × kat yüksekliğinin %80'i`) },
   { id: "garaj-kapisi", asama: 6, ad: "Otopark kapısı", birim: "adet", varsa: bodrumlu, tarif: "Motorlu seksiyonel ya da sarmal kapı.", miktar: () => m(1, "Bir otopark girişi") },
   // 7
@@ -112,7 +115,7 @@ export const KALEMLER: KalemTanim[] = [
   { id: "asansor", asama: 9, ad: "Asansör", birim: "durak", varsa: (b) => b.asansor > 0, tarif: { ekonomik: "Standart kabinli asansör; toplam teklif / durak sayısı.", orta: "Makine dairesiz, paslanmaz kabinli asansör; toplam teklif / durak sayısı.", ust: "Üst sınıf hız ve kabin; toplam teklif / durak sayısı." }, miktar: (b, __, o) => m(b.asansor * o.tumKat, `${b.asansor} asansör × ${f(o.tumKat, 0)} durak`) },
   { id: "asansor-tescil", asama: 9, ad: "Asansör proje, etiket ve tescil", birim: "adet", varsa: (b) => b.asansor > 0, tek: "iscilik", tarif: "Avan ve uygulama projesi, ilk kontrol ve tescil.", miktar: (b) => m(b.asansor, `${b.asansor} asansör`) },
   // 10
-  { id: "basamak", asama: 10, ad: "Merdiven basamağı ve rıhtı", birim: "m", fire: 0.08, tarif: { ekonomik: "3 cm yerli mermer basamak, 2 cm rıht.", orta: "3 cm seçme mermer basamak, 2 cm rıht.", ust: "3 cm granit ya da ithal taş basamak ve rıht." }, miktar: (_, __, o) => m(o.merdivenKol * o.basamak * 1.2, `${f(o.merdivenKol, 0)} kat arası × ${o.basamak} basamak × 1,20 m kol genişliği`) },
+  { id: "basamak", asama: 10, ad: "Merdiven basamağı ve rıhtı", birim: "m", fire: 0.08, tarif: { ekonomik: "3 cm yerli mermer basamak, 2 cm rıht.", orta: "3 cm seçme mermer basamak, 2 cm rıht.", ust: "3 cm granit ya da ithal taş basamak ve rıht." }, miktar: (b, __, o) => m(merdiven(b) * o.merdivenKol * o.basamak * merdivenEn(b), `${merdiven(b)} merdiven × ${f(o.merdivenKol, 0)} kat arası × ${o.basamak} basamak × ${f(merdivenEn(b), 2)} m kol genişliği`) },
   { id: "ortak-mermer", asama: 10, ad: "Sahanlık ve kat holü zemini", birim: "m²", fire: 0.08, tarif: { ekonomik: "2 cm yerli mermer.", orta: "2 cm seçme mermer.", ust: "2 cm granit ya da ithal taş." }, miktar: (_, k, o) => m(o.ortakZemin, `Yer üstü alanın %${f(k.ortakOran * 100)}'i`) },
   { id: "giris-duvar", asama: 10, ad: "Giriş holü duvar kaplaması", birim: "m²", fire: 0.08, tarif: "Mermer, granit ya da büyük plaka porselen.", miktar: (b, __, o) => m((o.ortakZemin / Math.max(1, o.tumKat)) * 0.8 * b.katYuksekligi, "Zemin kat holünün duvarları, yaklaşık") },
   { id: "denizlik", asama: 10, ad: "Pencere denizliği", birim: "m", fire: 0.08, tarif: "3 cm mermer denizlik.", miktar: (_, __, o) => m(o.pencere / 1.5, "Pencere alanı / 1,50 m ortalama yükseklik") },
@@ -145,7 +148,7 @@ export const KALEMLER: KalemTanim[] = [
   // 14
   { id: "proje", asama: 14, ad: "Mimari, statik, mekanik ve elektrik projeleri", birim: "m²", tek: "iscilik", tarif: "Bütün projelerin toplam bedeli / inşaat alanı.", miktar: alan },
   { id: "zemin-etudu", asama: 14, ad: "Zemin etüdü ve aplikasyon", birim: "takım", tek: "iscilik", tarif: "Sondaj, laboratuvar, rapor ve harita işleri.", miktar: toplu() },
-  { id: "yapi-denetim", asama: 14, ad: "Yapı denetim bedeli", birim: "m²", tek: "iscilik", tarif: "Yapı denetim kuruluşunun yazılı bedeli / inşaat alanı.", miktar: alan },
+  { id: "yapi-denetim", asama: 14, ad: "Yapı denetim bedeli", birim: "m²", tek: "iscilik", tarif: "Resmî birim maliyet × hizmet oranı, KDV hariç. Sonraki yıla kalan iş o yılın birim maliyetiyle ödenir.", resmi: yapiDenetim, miktar: alan },
   { id: "ruhsat", asama: 14, ad: "Ruhsat, harç ve iskân giderleri", birim: "takım", tek: "iscilik", tarif: "Belediye, kadastro, tapu ve noter. 6306 kapsamında bazı harçlar alınmaz; belediyeye sorun.", miktar: toplu() },
   { id: "sgk", asama: 14, ad: "SGK asgari işçilik fark primi", birim: "takım", tek: "iscilik", tarif: "Bildirilen işçilik asgari orana yetmezse ödenecek fark. Mali müşavirinize hesaplatın; yoksa 0 yazın.", miktar: toplu() },
   { id: "sigorta", asama: 14, ad: "Bütün riskler ve sorumluluk sigortası", birim: "takım", tek: "iscilik", tarif: "Poliçe primi.", miktar: toplu() },

@@ -32,6 +32,10 @@ export interface Bina {
   /** Yıkılacak eski binanın toplam inşaat alanı, m²; yoksa 0 */
   yikimAlani?: number;
   asansor: number;
+  /** Yangın merdiveni dahil; her biri bütün katlardan geçer sayılır */
+  merdiven?: number;
+  /** Kol genişliği, m; boşsa 1,20 */
+  merdivenEn?: number;
   sureAy?: number;
   kalite: Kalite;
   cati: "kiremit" | "teras";
@@ -84,6 +88,16 @@ export interface KalemTanim {
   /** Tek fiyatlı işlerde öteki taraf boşken 0 sayılır */
   tek?: "malzeme" | "iscilik";
   piyasa?: PiyasaAnahtar;
+  /** Mevzuatla belirlenen bedel. Binaya göre değiştiği için ortak listede hatırlanmaz. */
+  resmi?: (b: Bina, o: Olcu) => ResmiBedel | undefined;
+}
+
+export interface ResmiBedel {
+  /** KDV hariç, kalemin birimiyle */
+  fiyat: number;
+  /** Nasıl bulundu */
+  ad: string;
+  adres: string;
 }
 
 /** Binadan türeyen ortak ölçüler */
@@ -95,7 +109,10 @@ export interface Olcu {
   en: number;
   boy: number;
   cevre: number;
+  /** Yer üstü katların yüksekliği */
   yukseklik: number;
+  /** Yönetmelikteki tanım: bodrumlar ve çatı katı dahil bütün katlar */
+  yapiYuksekligi: number;
   /** Zemin dahil, çatı katı ve bodrumlar dahil kat adedi */
   tumKat: number;
   cephe: number;
@@ -132,7 +149,7 @@ export interface PiyasaFiyat {
 }
 
 export interface FiyatKaynagi {
-  tur: "siz" | "onceki" | "piyasa" | "excel";
+  tur: "siz" | "onceki" | "piyasa" | "excel" | "resmi";
   ad: string;
   adres?: string;
   /** YYYY-AA-GG */

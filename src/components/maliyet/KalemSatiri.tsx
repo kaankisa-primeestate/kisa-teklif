@@ -1,5 +1,6 @@
 import { Check, CircleAlert, ExternalLink, Pencil, RotateCcw, X } from "lucide-react";
 import type { FiyatKaynagi, Kalem, PiyasaFiyat } from "@/maliyet/tipler";
+import { YAPI_DENETIM_YILI } from "@/maliyet/yapiDenetim";
 import { lira, sayiYaz, tarihYaz, yas } from "@/maliyet/sayi";
 import { Dugme, Rozet, cx } from "../ui";
 import RakamGirdi from "./RakamGirdi";
@@ -9,9 +10,10 @@ export const SUTUN = "xl:grid xl:grid-cols-[minmax(0,1fr)_116px_66px_122px_122px
 function Kaynak({ k, bugun, piyasa }: { k?: FiyatKaynagi; bugun: string; piyasa?: PiyasaFiyat }) {
   if (!k) return null;
   const eski = yas(k.tarih, bugun) > 90;
+  const yeniYil = k.tur === "resmi" && Number(bugun.slice(0, 4)) > YAPI_DENETIM_YILI;
   const metin = `${k.ad}${k.tarih ? `, ${tarihYaz(k.tarih)}` : ""}`;
   return (
-    <span className={cx("block text-[11px] leading-4", eski ? "text-amber-800" : "text-slate-500")}>
+    <span className={cx("block text-[11px] leading-4", eski || yeniYil ? "text-amber-800" : "text-slate-500")}>
       {k.adres ? (
         <a href={k.adres} target="_blank" rel="noreferrer" className="underline decoration-slate-300 underline-offset-2 outline-none hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-ana/40">
           {metin} <ExternalLink className="inline size-3 align-[-1px]" aria-hidden />
@@ -20,6 +22,7 @@ function Kaynak({ k, bugun, piyasa }: { k?: FiyatKaynagi; bugun: string; piyasa?
         metin
       )}
       {eski && " · 3 aydan eski"}
+      {yeniYil && <span className="block">Yeni yılın birim maliyeti çıkmış olabilir, kontrol edin.</span>}
       {k.tur === "piyasa" && piyasa && (
         <span className="block">
           Aralık {sayiYaz(piyasa.alt, 0)}-{sayiYaz(piyasa.ust, 0)}

@@ -64,6 +64,7 @@ export function eksikBina(b: Bina): string[] {
   if (b.daire === undefined) e.push("Daire sayısı");
   if (art(b.daire) && !art(b.banyo)) e.push("Toplam banyo ve WC sayısı");
   if (art(b.dukkan) && !art(b.dukkanAlani)) e.push("Dükkân alanı");
+  if (!art(b.merdiven)) e.push("Merdiven sayısı");
   if (!art(b.parselAlani)) e.push("Parsel alanı");
   if (b.yikimAlani === undefined) e.push("Yıkılacak bina alanı (yoksa 0)");
   if (!art(b.sureAy)) e.push("İnşaat süresi");
@@ -80,11 +81,16 @@ export function binaUyarilari(b: Bina): string[] {
   if (art(b.daire) && art(b.banyo) && b.banyo < b.daire) u.push("Banyo ve WC sayısı daire sayısından az. Bütün binadaki toplam yazılmalı.");
   const ust = zemin + s0(b.katAlani) * Math.max(0, s0(b.katSayisi) - 1) + s0(b.catiKatAlani);
   if (s0(b.netKonut) + s0(b.dukkanAlani) > ust && ust > 0) u.push("Dairelerin net alanı ile dükkânların toplamı yer üstü inşaat alanını aşıyor.");
+  const h = yapiYuksekligi(b);
+  if (art(b.daire) && h > 21.5 && b.merdiven === 1) u.push(`Yapı yüksekliği bodrumlar dahil ${h.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} m. Yangın yönetmeliği 21,50 m'yi geçen konutta en az 2 merdiven istiyor.`);
   if (s0(b.katSayisi) >= 10) u.push("10 kat ve üstünde perde miktarı artar. Beton ve demir katsayılarını statik projeden ya da ön hesaptan alın.");
   if (!art(b.bodrumKat) && s0(b.katSayisi) >= 4 && !b.iksa) return u;
   if (s0(b.bodrumKat) >= 1 && !b.iksa) u.push("Bodrumlu yapıda komşu ya da yol yakınsa iksa gerekir. Zemin etüdüne göre iksayı işaretleyin.");
   return u;
 }
+
+/** Bodrum katlar ve çatı katı dahil bütün katların toplam yüksekliği (yangın yönetmeliği, madde 4) */
+export const yapiYuksekligi = (b: Bina) => (s0(b.katSayisi) + s0(b.bodrumKat) + (art(b.catiKatAlani) ? 1 : 0)) * s0(b.katYuksekligi);
 
 /** Binadan bütün kalemlerin kullandığı ölçüler. Bina alanları eksiksizken çağrılır. */
 export function olculer(b: Bina, k: Katsayi): Olcu {
@@ -114,7 +120,7 @@ export function olculer(b: Bina, k: Katsayi): Olcu {
   const netKonut = art(b.daire) ? (art(b.netKonut) ? b.netKonut : Math.max(0, ustAlan * k.netBrut - s0(b.dukkanAlani))) : 0;
   const merdivenKol = kat + s0(b.bodrumKat) - (bodrum > 0 || kat > 0 ? 1 : 0) + (cati > 0 ? 1 : 0);
   return {
-    ustAlan, bodrum, toplam, taban, en, boy, cevre, yukseklik,
+    ustAlan, bodrum, toplam, taban, en, boy, cevre, yukseklik, yapiYuksekligi: yapiYuksekligi(b),
     tumKat: kat + s0(b.bodrumKat) + (cati > 0 ? 1 : 0),
     cephe, pencere, doluCephe: cephe - pencere,
     temelAlani, temelCevre, temelKalinlik, kaziDerinlik,
